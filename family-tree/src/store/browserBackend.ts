@@ -57,9 +57,11 @@ export class BrowserBackend implements Backend {
 
   async putFile(blob: Blob): Promise<string> {
     const key = newId('b');
+    // Stored as bytes, because Safari has lost Blobs kept in IndexedDB. They're read before the
+    // transaction opens, since browsers close one that has to wait for anything else.
+    const bytes = await blob.arrayBuffer();
     const tx = this.db.transaction('files', 'readwrite');
-    // Stored as bytes, because Safari has lost Blobs kept in IndexedDB.
-    tx.objectStore('files').put({ type: blob.type, bytes: await blob.arrayBuffer() }, key);
+    tx.objectStore('files').put({ type: blob.type, bytes }, key);
     await finished(tx);
     return key;
   }

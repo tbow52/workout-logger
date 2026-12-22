@@ -35,7 +35,7 @@ export function Welcome() {
       <h2>Already have a tree somewhere?</h2>
       <p>Export it as a GEDCOM file and drop it here, or pick it from your device. A backup from this app works too.</p>
       <div className="row">
-        <Button icon={FileUp} onClick={() => void pickFiles('.ged,.gedcom,.zip,.gdz').then(takeFiles)}>Choose a file</Button>
+        <Button icon={FileUp} onClick={() => void pickFiles('.ged,.gedcom,.zip,.gdz,.json').then(takeFiles)}>Choose a file</Button>
         <Button kind="plain" onClick={() => void openSample()}>Look at a sample family first</Button>
       </div>
       <DropZone />

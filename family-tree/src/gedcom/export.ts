@@ -2,7 +2,7 @@ import { gedcomDate, today } from '../model/dates';
 import { EVENTS } from '../model/events';
 import { linkIn, linkTo } from '../model/kept';
 import { indexOf } from '../model/kinship';
-import type { ChildKind, Citation, Doc, DocKind, ID, LifeEvent, Narrative, PersonName, Story, Tree } from '../model/types';
+import type { ChildKind, Citation, Doc, DocFile, DocKind, ID, LifeEvent, Narrative, PersonName, Story, Tree } from '../model/types';
 import { writeLines } from './text';
 
 const NAME_TYPE: Record<string, string> = { birth: 'birth', married: 'married', aka: 'aka', immigrant: 'immigrant', religious: 'religious', other: 'other' };
@@ -17,9 +17,14 @@ export const storyNote = (s: Pick<Story, 'title' | 'teller' | 'text'>): string =
 export const lifeNote = (n: Pick<Narrative, 'text'>): string => `Life story\n${n.text}`;
 export const TRANSLATION = 'English translation:';
 
-/** Writes the tree as GEDCOM 5.5.1, the version nearly every genealogy program reads. */
-export function exportGedcom(tree: Tree): string {
+/**
+ * Writes the tree as GEDCOM 5.5.1, the version nearly every genealogy program reads. `paths` says where
+ * the scans will be, next to the file, for when they travel together.
+ */
+export function exportGedcom(tree: Tree, paths?: Map<string, string>): string {
   const out: string[] = [];
+  const nameOf = (f: DocFile): string => paths?.get(f.key) ?? f.name;
+  const fileOf = (d: Doc): string | undefined => (d.files[0] ? nameOf(d.files[0]) : d.missing?.[0]);
   const xref = new Map<ID, string>();
   Object.keys(tree.people).forEach((id, i) => xref.set(id, `I${i + 1}`));
   Object.keys(tree.families).forEach((id, i) => xref.set(id, `F${i + 1}`));
@@ -198,7 +203,7 @@ export function exportGedcom(tree: Tree): string {
     if (words) line(1, 'TEXT', words);
     if (d.url) line(1, '_LINK', d.url);
     if (d.note) line(1, 'NOTE', d.note);
-    for (const file of [...d.files.map((x) => x.name), ...(d.missing ?? [])]) {
+    for (const file of [...d.files.map(nameOf), ...(d.missing ?? [])]) {
       line(1, 'OBJE');
       line(2, 'FILE', file);
       line(3, 'FORM', extension(file));
@@ -211,5 +216,4 @@ export function exportGedcom(tree: Tree): string {
   return `\ufeff${out.join('\r\n')}\r\n`;
 }
 
-const fileOf = (d: Doc): string | undefined => d.files[0]?.name ?? d.missing?.[0];
 const extension = (file: string): string => file.match(/\.(\w{2,4})$/)?.[1].toLowerCase() ?? 'jpg';

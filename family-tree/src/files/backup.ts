@@ -5,9 +5,17 @@ import type { Backend } from '../store/backend';
 
 /**
  * A backup is a zip anyone can open: `tree.json` with everything in the app, `family-tree.ged` for
- * other genealogy programs, and a `scans` folder with the originals.
+ * other genealogy programs, and a `scans` folder with the originals, named after their documents.
+ * `tree.json` also says which stored file each scan is.
  */
 const FORMAT = 'family-tree-backup';
+interface Contents {
+  format: string;
+  version: number;
+  made: string;
+  tree: Tree;
+  scans?: Record<string, string>;
+}
 
 export interface Backup {
   tree: Tree;
@@ -20,6 +28,24 @@ const EXTENSION: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'p
 const typeOf = (name: string) => Object.entries(EXTENSION).find(([, e]) => name.toLowerCase().endsWith(`.${e}`))?.[0] ?? (/\.jpeg$/i.test(name) ? 'image/jpeg' : /\.tiff?$/i.test(name) ? 'image/tiff' : '');
 
 export const filesOf = (tree: Tree): DocFile[] => Object.values(tree.docs).flatMap((d) => d.files);
+
+/** Where each scan goes in the zip, by its key: names a person can read, and every system accepts. */
+function scanPaths(tree: Tree): Map<string, string> {
+  const out = new Map<string, string>(), taken = new Set<string>();
+  for (const d of Object.values(tree.docs)) {
+    d.files.forEach((f, i) => {
+      if (out.has(f.key)) return;
+      const title = d.title.normalize('NFC').replace(/[\\/:*?"<>|\p{C}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Untitled';
+      const name = d.files.length > 1 ? `${title}, ${i + 1} of ${d.files.length}` : title;
+      let path = '', n = 1;
+      do path = `scans/${name}${n > 1 ? ` (${n})` : ''}.${EXTENSION[f.type] ?? 'bin'}`;
+      while (taken.has(path.toLowerCase()) && ++n);
+      taken.add(path.toLowerCase());
+      out.set(f.key, path);
+    });
+  }
+  return out;
+}
 
 export async function makeBackup(tree: Tree, backend: Backend, withScans: boolean, onProgress: (done: number, total: number) => void): Promise<{ blob: Blob; lost: string[] }> {
   const parts: BlobPart[] = [];
@@ -34,19 +60,20 @@ export async function makeBackup(tree: Tree, backend: Backend, withScans: boolea
     zip.add(entry);
     entry.push(bytes, true);
   };
-  add('tree.json', strToU8(JSON.stringify({ format: FORMAT, version: 1, made: new Date().toISOString(), tree })), true);
-  add('family-tree.ged', strToU8(exportGedcom(tree)), true);
-  if (withScans) {
+  const paths = withScans ? scanPaths(tree) : undefined;
+  const contents: Contents = { format: FORMAT, version: 1, made: new Date().toISOString(), tree, ...(paths && { scans: Object.fromEntries([...paths].map(([key, path]) => [path, key])) }) };
+  add('tree.json', strToU8(JSON.stringify(contents)), true);
+  add('family-tree.ged', strToU8(exportGedcom(tree, paths)), true);
+  if (paths) {
     const files = filesOf(tree);
     for (const [i, f] of files.entries()) {
       onProgress(i, files.length);
-      for (const [folder, key] of [['scans', f.key], ['previews', f.thumb]] as const) {
+      for (const [path, key] of [[paths.get(f.key)!, f.key], [`previews/${f.thumb}.jpg`, f.thumb]] as const) {
         if (!key) continue;
         try {
-          const blob = await backend.readFile(key);
-          add(`${folder}/${key}.${EXTENSION[blob.type] ?? 'bin'}`, new Uint8Array(await blob.arrayBuffer()), false);
+          add(path, new Uint8Array(await (await backend.readFile(key)).arrayBuffer()), false);
         } catch {
-          if (folder === 'scans') lost.push(f.name);
+          if (key === f.key) lost.push(f.name);
         }
       }
     }
@@ -81,10 +108,14 @@ export async function openPackage(file: File): Promise<{ backup: Backup } | { ge
   const names = Object.keys(files).filter((n) => !n.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(n));
   const main = names.find((n) => /(^|\/)tree\.json$/.test(n));
   if (main) {
-    const data = JSON.parse(strFromU8(files[main])) as { made?: string };
+    const data = JSON.parse(strFromU8(files[main])) as Partial<Contents>;
     const out: Backup = { tree: checkTree(data), ...(data.made && { made: data.made }), files: new Map() };
+    // Someone may have unpacked it and zipped the folder again, which adds a folder to every name.
+    const folder = main.slice(0, -'tree.json'.length);
+    const keys = new Map(Object.entries(data.scans ?? {}).map(([path, key]) => [path.normalize('NFC'), key]));
     for (const n of names) {
-      const key = n.match(/(?:scans|previews)\/([^/.]+)\./)?.[1];
+      const path = n.slice(folder.length).normalize('NFC');
+      const key = keys.get(path) ?? path.match(/^(?:scans|previews)\/([^/.]+)\.\w+$/)?.[1];
       if (key) out.files.set(key, new Blob([files[n] as Uint8Array<ArrayBuffer>], { type: typeOf(n) }));
     }
     return { backup: out };

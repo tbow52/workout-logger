@@ -7,7 +7,7 @@ import type { Tree } from '../model/types';
 import { store } from '../store/store';
 import { plural } from '../ui/kit';
 import { addFiles, isScan } from './intake';
-import type { Backup } from './backup';
+import { openPackage, type Backup } from './backup';
 
 export const SCANS = 'image/*,application/pdf,.pdf,.tif,.tiff,.heic,.heif';
 
@@ -84,7 +84,6 @@ async function readTree(file: File, scans: File[]): Promise<void> {
   await new Promise((r) => setTimeout(r, 40));
   try {
     if (packed) {
-      const { openPackage } = await import('./backup');
       const found = await openPackage(file);
       if ('backup' in found) {
         openSheet({ type: 'restore' });

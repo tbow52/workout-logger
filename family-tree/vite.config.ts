@@ -1,5 +1,5 @@
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { copyFileSync, createReadStream, mkdirSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -38,24 +38,33 @@ export default defineConfig(({ mode }) => {
   };
 });
 
-/** Copies the text recognition engine and its English and German models next to the site. */
+/** Puts the text recognition engine and its English and German models next to the site, under ocr/. */
 function offlineOcr(): Plugin {
-  const from = (p: string) => resolve(import.meta.dirname, 'node_modules', p);
+  const files = [
+    'tesseract.js/dist/worker.min.js',
+    'tesseract.js-core/tesseract-core-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+    '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+    '@tesseract.js-data/deu/4.0.0_best_int/deu.traineddata.gz',
+  ].map((p) => ({ name: basename(p), path: resolve(import.meta.dirname, 'node_modules', p) }));
+  let out = '';
   return {
     name: 'offline-ocr',
-    apply: 'build',
-    closeBundle() {
-      const out = resolve(import.meta.dirname, 'dist/ocr');
+    configResolved(config) {
+      out = resolve(config.root, config.build.outDir, 'ocr');
+    },
+    configureServer(server) {
+      server.middlewares.use('/ocr', (req, res, next) => {
+        const file = files.find((f) => `/${f.name}` === req.url?.split('?')[0]);
+        if (!file) return next();
+        res.setHeader('content-type', file.name.endsWith('.js') ? 'text/javascript' : 'application/gzip');
+        createReadStream(file.path).pipe(res);
+      });
+    },
+    writeBundle() {
       mkdirSync(out, { recursive: true });
-      const files: [string, string][] = [
-        ['tesseract.js/dist/worker.min.js', 'worker.min.js'],
-        ['tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js'],
-        ['tesseract.js-core/tesseract-core-lstm.wasm.js', 'tesseract-core-lstm.wasm.js'],
-        ['tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', 'tesseract-core-relaxedsimd-lstm.wasm.js'],
-        ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'eng.traineddata.gz'],
-        ['@tesseract.js-data/deu/4.0.0_best_int/deu.traineddata.gz', 'deu.traineddata.gz'],
-      ];
-      for (const [src, name] of files) if (existsSync(from(src))) cpSync(from(src), resolve(out, name));
+      for (const f of files) copyFileSync(f.path, resolve(out, f.name));
     },
   };
 }

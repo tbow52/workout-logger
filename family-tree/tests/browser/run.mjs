@@ -9,41 +9,19 @@
  * Needs Playwright and Chromium (`npm install --no-save playwright && npx playwright install chromium`).
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
-import { extname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { makePdf, makeTiff, reading, smallFamily } from './family.mjs';
+import { profile, run, start, until } from './harness.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const here = import.meta.dirname;
-const dist = resolve(here, '../../dist-page');
-if (!existsSync(join(dist, 'index.html'))) {
-  console.error('Build the page first: npm run build:page');
-  process.exit(1);
-}
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
-const server = createServer((req, res) => {
-  const path = join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  const file = existsSync(path) && statSync(path).isDirectory() ? join(path, 'index.html') : path;
-  if (!file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
-});
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch();
-const fake = readFileSync(join(here, '../fakeClaude.js'), 'utf8').replace(/export function/g, 'function');
+const started = await start('dist-page');
+const { base, browser } = started;
+const fake = readFileSync(new URL('../fakeClaude.js', import.meta.url), 'utf8').replace(/export function/g, 'function');
 
 const PHONE = { w: 390, h: 844 }, COMPUTER = { w: 1440, h: 900 };
 /** Opens the app in a fresh browser profile. */
-async function open({ w = 1440, h = 900, theme = 'light', hash = '#tree', docs = smallFamily(), answers, services = true, ...options } = {}) {
-  const phone = w < 720;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(7000);
-  const errors = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(`uncaught ${e.stack ?? e}`));
+async function open({ hash = '#tree', docs = smallFamily(), answers, services = true, w, h, theme, ...options } = {}) {
+  const a = await profile(browser, { w, h, theme });
+  const { page } = a;
   await page.addInitScript(services
     ? `${fake}; window.__fake = makeFakeClaude({...${JSON.stringify({ docs, ...options })}, answers: ${answers ?? 'undefined'}}); window.claude = window.__fake.claude;`
     : 'window.claude = { use: async () => null };');
@@ -56,14 +34,7 @@ async function open({ w = 1440, h = 900, theme = 'light', hash = '#tree', docs =
   });
   await page.goto(base + hash);
   return {
-    page, errors, ctx,
-    button: (name, within = page) => within.getByRole('button', { name, exact: typeof name === 'string' }).first(),
-    dialog: page.locator('dialog[open]'),
-    tab: (name) => page.getByRole('navigation', { name: 'Main' }).getByText(name, { exact: true }).click(),
-    menu: async (label, item) => {
-      await page.getByRole('button', { name: label, exact: true }).first().click();
-      await page.getByRole('menuitem', { name: item }).click();
-    },
+    ...a,
     /** The tree as the database holds it. */
     tree: () => page.evaluate(() => {
       const out = { people: {}, families: {}, docs: {}, texts: {}, stories: {}, questions: {}, places: {}, narratives: {} };
@@ -74,21 +45,7 @@ async function open({ w = 1440, h = 900, theme = 'light', hash = '#tree', docs =
       return out;
     }),
     log: () => page.evaluate(() => ({ writes: window.__fake.log.sets + window.__fake.log.updates, saved: window.__fake.log.saved.map((s) => s.filename), samples: window.__fake.log.samples })),
-    upload: async (press, files) => {
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press()]);
-      await chooser.setFiles(files);
-    },
   };
-}
-/** Waits until something in the page is true, for changes that take a moment to be saved. */
-async function until(ask, what) {
-  let last;
-  for (let i = 0; i < 60; i++) {
-    last = await ask();
-    if (last) return last;
-    await new Promise((r) => setTimeout(r, 80));
-  }
-  throw new Error(`never happened: ${what}`);
 }
 const png = async () => {
   const page = await browser.newPage({ viewport: { width: 700, height: 460 } });
@@ -460,34 +417,4 @@ function measure(touch) {
   return [...new Set([...out, ...small])].slice(0, 12);
 }
 
-const wanted = process.argv.slice(2).map((s) => s.toLowerCase());
-const list = Object.entries(checks).filter(([name]) => !wanted.length || wanted.some((w) => name.toLowerCase().includes(w)));
-if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
-const began = Date.now();
-let failed = 0;
-// The slow ones go first, so that all four workers finish at about the same time.
-const queue = [...list].sort(([x], [y]) => Number(y.includes('px wide')) - Number(x.includes('px wide')));
-async function worker() {
-  for (let next = queue.shift(); next; next = queue.shift()) {
-    const [name, run] = next;
-    const since = Date.now();
-    try {
-      const done = await run();
-      if (process.env.SHOTS && done.page) await done.page.screenshot({ path: join(process.env.SHOTS, `${name.replace(/\W+/g, '-')}.png`) });
-      assert.deepEqual(done.errors, [], 'errors in the console');
-      await done.ctx?.close();
-      console.log(`ok    ${name} (${((Date.now() - since) / 1000).toFixed(1)} s)`);
-    } catch (e) {
-      failed++;
-      const where = String(e.stack).match(/run\.mjs:(\d+)/)?.[1];
-      console.log(`FAIL  ${name}, line ${where}\n      ${String(e.message).split('\n').slice(0, 14).join('\n      ')}`);
-      const page = browser.contexts().at(-1)?.pages()[0];
-      if (process.env.SHOTS && page) await page.screenshot({ path: join(process.env.SHOTS, `FAIL-${name.replace(/\W+/g, '-')}.png`) }).catch(() => undefined);
-    }
-  }
-}
-await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
-console.log(`${list.length - failed} of ${list.length} passed in ${Math.round((Date.now() - began) / 1000)} s`);
-await browser.close();
-server.close();
-process.exitCode = failed ? 1 : 0;
+await run(checks, started);
