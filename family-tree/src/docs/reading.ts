@@ -24,6 +24,7 @@ let job: (Job & { stop: AbortController }) | undefined;
 const listeners = new Set<() => void>();
 const set = (next: typeof job) => {
   job = next;
+  if (next) trouble = undefined;
   listeners.forEach((fn) => fn());
 };
 export const useReading = (): Job | undefined => useSyncExternalStore((fn) => {
@@ -31,6 +32,19 @@ export const useReading = (): Job | undefined => useSyncExternalStore((fn) => {
   return () => listeners.delete(fn);
 }, () => job);
 export const stopReading = (): void => job?.stop.abort();
+
+/** The last page that couldn't be read, and why. */
+interface Trouble { docId: ID; file: number; page: number; text: string }
+let trouble: Trouble | undefined;
+export const useTrouble = (): Trouble | undefined => useSyncExternalStore((fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}, () => trouble);
+/** Says so on the page itself when it's open. A message over the buttons would cover what to do next. */
+function tell(t: Trouble): void {
+  if (route().doc === t.docId) trouble = t;
+  else toast(t.text, { bad: true });
+}
 
 export const pagesOf = (doc: Doc): { file: number; page: number }[] =>
   doc.files.flatMap((f, file) => Array.from({ length: f.pages ?? 1 }, (_, i) => ({ file, page: i + 1 })));
@@ -80,7 +94,7 @@ export async function readPages(claude: Claude | null, docId: ID, pages: { file:
       }
     } catch (e) {
       const stopped = stop.signal.aborted || (e instanceof ClaudeError && e.kind === 'stopped');
-      if (!stopped) toast((e as Error).message, { bad: true });
+      if (!stopped) tell({ docId, file, page, text: (e as Error).message });
       else if (done) toast(`Stopped after ${plural(done, 'page')}.`);
       break;
     }
@@ -101,7 +115,7 @@ export async function workOnText(claude: Claude, docId: ID, file: number, page: 
   try {
     keep(s, docId, file, page, await readText(claude, text, stop.signal), 'claude');
   } catch (e) {
-    if (!stop.signal.aborted) toast((e as Error).message, { bad: true });
+    if (!stop.signal.aborted) tell({ docId, file, page, text: (e as Error).message });
   }
   set(undefined);
 }

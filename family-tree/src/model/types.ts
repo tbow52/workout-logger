@@ -171,7 +171,8 @@ export interface DocFile {
 export interface Finding {
   id: ID;
   person: string;
-  type: EventType;
+  /** "named" is for someone a record mentions without any fact of their own, such as a child's mother. */
+  type: EventType | 'named';
   label?: string;
   date?: string;
   place?: string;

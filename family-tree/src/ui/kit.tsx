@@ -86,7 +86,8 @@ export function Modal({ title, onClose, children, footer, wide, onSubmit }: {
     <dialog
       ref={ref} className={`modal ${wide ? 'wide' : ''}`} aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}
+      // A stray tap beside a form mustn't throw away what was typed in it.
+      onPointerDown={(e) => { if (e.target === ref.current && !onSubmit) onClose(); }}
     >
       {onSubmit ? <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{body}</form> : <div className="modal-in">{body}</div>}
     </dialog>
@@ -211,6 +212,11 @@ export function Empty({ title, children, action }: { title: string; children?: R
     </div>
   );
 }
+
+/** "your aunt · 1900–1980", without a dot left hanging where the line wraps. */
+export const Dots = ({ of }: { of: (string | false | undefined)[] }) => (
+  <span className="dots"><span>{of.filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</span></span>
+);
 
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 

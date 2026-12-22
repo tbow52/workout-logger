@@ -29,7 +29,7 @@ const SCHEMA = {
         type: 'object',
         additionalProperties: false,
         required: ['person', 'type', 'label', 'date', 'place', 'detail', 'relation', 'quote', 'sure'],
-        properties: { person: text, type: { type: 'string', enum: Object.keys(EVENTS) }, label: text, date: text, place: text, detail: text, relation: text, quote: text, sure: { type: 'boolean' } },
+        properties: { person: text, type: { type: 'string', enum: [...Object.keys(EVENTS), 'named'] }, label: text, date: text, place: text, detail: text, relation: text, quote: text, sure: { type: 'boolean' } },
       },
     },
   },
@@ -46,7 +46,8 @@ const RULES = `Reply with one JSON object and nothing else, with exactly these k
 - "date": the main date the record states, as "12 MAR 1845", "MAR 1845", "1845" or "ABT 1845". "" if none.
 - "place": where the record was made or refers to, largest area last, with the names used in the record. "" if none.
 - "findings": every fact the record states about a named person. Each has:
-  "person" (full name as written), "type" (one of ${Object.keys(EVENTS).join(', ')}), "label" (only for type "other", else ""), "date" (same format, "" if none), "place" ("" if none), "detail" (occupation, cause, address and so on, "" if none), "relation" (how they relate to someone else in the record, such as "mother of Anna", "" if none), "quote" (the exact original words that say it), "sure" (false if any part of it rests on a word you marked [?]).
+  "person" (full name as written), "type" (one of ${Object.keys(EVENTS).join(', ')}), "label" (only for type "other", else ""), "date" (same format, "" if none), "place" ("" if none), "detail" (occupation, cause, address and so on, "" if none), "relation" (how they relate to someone else in the record, by name, such as "mother of Anna", "" if none), "quote" (the exact original words that say it), "sure" (false if any part of it rests on a word you marked [?]).
+  Use type "named" for someone the record mentions without any fact of their own, such as a child's parents, a spouse, godparents or witnesses, and say who they are in "relation". Give women the surname the record gives them, even if it differs from their husband's.
   Only list what the record says. Don't work out birth years from ages unless you put "ABT" before them.`;
 
 const isText = (x: unknown): string => (typeof x === 'string' ? x.trim() : '');
@@ -62,8 +63,8 @@ export function checkReading(x: unknown): Reading {
   const findings = (Array.isArray(r.findings) ? r.findings : []).slice(0, 200).flatMap((f): Finding[] => {
     if (typeof f !== 'object' || f === null) return [];
     const o = f as Record<string, unknown>;
-    const person = isText(o.person), type = isText(o.type) as EventType;
-    if (!person || !(type in EVENTS)) return [];
+    const person = isText(o.person), type = isText(o.type) as EventType | 'named';
+    if (!person || !(type === 'named' || type in EVENTS)) return [];
     const out: Finding = { id: newId('k'), person, type, sure: o.sure !== false };
     for (const k of ['label', 'date', 'place', 'detail', 'relation', 'quote'] as const) if (isText(o[k])) out[k] = isText(o[k]);
     return [out];

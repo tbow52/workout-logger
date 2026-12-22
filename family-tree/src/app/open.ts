@@ -1,7 +1,7 @@
 import { BrowserBackend, MemoryBackend } from '../store/browserBackend';
 import { PageBackend, type PageAssets, type PageDb } from '../store/pageBackend';
 import { showStore, Store, store } from '../store/store';
-import { toast } from './ui';
+import { dropToast, toast } from './ui';
 import { inPage, service, type PageUser } from './host';
 
 /** The family's own tree. The sample family is shown in its place and never mixed into it. */
@@ -44,7 +44,7 @@ export const isSample = (): boolean => store().backend.kind === 'memory';
 
 /** False when it couldn't be opened, which it then says itself. */
 export async function openSample(): Promise<boolean> {
-  toast('Opening the sample family…');
+  const wait = toast('Opening the sample family…');
   try {
     const { sampleFamily } = await import('../sample/family');
     const { tree, files } = await sampleFamily();
@@ -54,6 +54,8 @@ export async function openSample(): Promise<boolean> {
   } catch {
     toast("The sample family couldn't be opened. Try again.", { bad: true });
     return false;
+  } finally {
+    dropToast(wait);
   }
 }
 export function leaveSample(): void {

@@ -4,7 +4,7 @@ import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type
 import { ArrowLeft, ImageDown, List, Maximize, Minus, Plus, SlidersHorizontal, SunMedium } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { go, useRoute } from '../app/route';
-import { openSheet, toast, usePhone, usePref } from '../app/ui';
+import { openSheet, toast, usePhone, usePref, useWide } from '../app/ui';
 import { saveFile } from '../files/save';
 import { indexOf, lifespan, placeName, birthLike, relationLabel } from '../model/kinship';
 import { displayName, firstName } from '../model/names';
@@ -61,9 +61,15 @@ export function FanView() {
 }
 
 function Toolbar({ prefs, setPrefs, gens, center }: { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number; center: ID }) {
+  const wide = useWide();
   return (
     <div className="toolbar">
-      <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} />
+      {wide ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} /> : (
+        <>
+          <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} />
+          <Button icon={SlidersHorizontal} onClick={() => openSheet({ type: 'chart' })}>Shape and colors</Button>
+        </>
+      )}
       <span className="grow" />
       <Segmented
         label="Show ancestors as" value={prefs.as} onChange={(as) => setPrefs({ ...prefs, as })}
@@ -74,14 +80,22 @@ function Toolbar({ prefs, setPrefs, gens, center }: { prefs: ChartPrefs; setPref
   );
 }
 
-export function ChartOptions({ prefs, setPrefs, gens }: { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number }) {
+type OptionProps = { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number };
+
+function Generations({ prefs, setPrefs, gens }: OptionProps) {
+  return (
+    <div className="stepper" role="group" aria-label="Generations shown">
+      <IconButton label="Fewer generations" icon={Minus} size={17} disabled={gens <= 2} onClick={() => setPrefs({ ...prefs, gens: gens - 1 })} />
+      <span aria-live="polite">{gens} generations</span>
+      <IconButton label="More generations" icon={Plus} size={17} disabled={gens >= MAX_GENERATIONS} onClick={() => setPrefs({ ...prefs, gens: gens + 1 })} />
+    </div>
+  );
+}
+
+export function ChartOptions({ prefs, setPrefs, gens }: OptionProps) {
   return (
     <>
-      <div className="stepper" role="group" aria-label="Generations shown">
-        <IconButton label="Fewer generations" icon={Minus} size={17} disabled={gens <= 2} onClick={() => setPrefs({ ...prefs, gens: gens - 1 })} />
-        <span aria-live="polite">{gens} generations</span>
-        <IconButton label="More generations" icon={Plus} size={17} disabled={gens >= MAX_GENERATIONS} onClick={() => setPrefs({ ...prefs, gens: gens + 1 })} />
-      </div>
+      <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} />
       <label className="pick">
         <span>Shape</span>
         <select value={prefs.shape} onChange={(e) => setPrefs({ ...prefs, shape: e.target.value as ChartPrefs['shape'] })}>

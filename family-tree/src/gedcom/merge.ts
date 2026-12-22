@@ -141,7 +141,8 @@ export function findMatches(tree: Tree, incoming: Tree): Match[] {
         const y = rb[kind].find((r) => !used.has(r) && (base.get(`${x} ${r}`)?.score ?? 0) >= 2);
         if (!y) continue;
         used.add(y);
-        bonus += kind === 'partner' ? 3 : 2.5;
+        // A relative whose full name matches too says more than one who is only similar.
+        bonus += (kind === 'partner' ? 3 : 2.5) + ((base.get(`${x} ${y}`)?.score ?? 0) >= 6 ? 0.5 : 0);
         reasons.push(`same ${kind}, ${displayName(tree.people[y])}`);
       }
     }

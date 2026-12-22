@@ -56,10 +56,11 @@ export const openSheetNow = (): Sheet | undefined => ui.sheet;
 export const showSearch = (search: boolean): void => set({ search });
 
 let count = 0;
-export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}): void {
+export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}): number {
   const id = ++count;
   set({ toasts: [...ui.toasts.slice(-2), { id, text, ...more }] });
   setTimeout(() => dropToast(id), more.action || more.bad ? 9000 : 4500);
+  return id;
 }
 export const dropToast = (id: number): void => set({ toasts: ui.toasts.filter((t) => t.id !== id) });
 

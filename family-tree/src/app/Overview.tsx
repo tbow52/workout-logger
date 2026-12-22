@@ -33,7 +33,7 @@ export function Overview() {
   return (
     <div className="panel-in overview">
       <header>
-        <h1>{plural(people.length, 'person', 'people')}, {plural(depth, 'generation')} back</h1>
+        <h1><span>{plural(people.length, 'person', 'people')},</span> <span>{plural(depth, 'generation')} back</span></h1>
         <p>{nextStep(tree, depth)}</p>
       </header>
       {canEdit() && <QuickFacts />}

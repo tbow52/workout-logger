@@ -14,7 +14,7 @@ import {
   tidyPlaces, unlink, wouldLoop,
 } from '../store/actions';
 import { store, useTree } from '../store/store';
-import { Avatar, Button, Field, IconButton, Modal, plural, Segmented } from '../ui/kit';
+import { Avatar, Button, Field, IconButton, Modal, plural, Segmented, Dots } from '../ui/kit';
 import { Combo, DateInput, dateFrom, dateText, findPeople, PeopleInput, personChoice, PlaceInput, placeValue, type PlaceValue } from '../ui/inputs';
 
 type Of<T extends Sheet['type']> = Extract<Sheet, { type: T }>;
@@ -110,7 +110,7 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
     >
       {used ? (
         <div className="picked">
-          <Avatar id={used.id} size={44} /><span><b>{displayName(used)}</b><small>{[lifespan(used), relationLabel(tree, used.id)].filter(Boolean).join(' · ')}</small></span>
+          <Avatar id={used.id} size={44} /><span><b>{displayName(used)}</b><small><Dots of={[lifespan(used), relationLabel(tree, used.id)]} /></small></span>
           <Button onClick={() => put({ use: '' })}>Someone else</Button>
         </div>
       ) : (
@@ -124,7 +124,7 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
               <p>Already in your tree?</p>
               {near.map((id) => (
                 <button key={id} type="button" className="person-row" onClick={() => put({ use: id })}>
-                  <Avatar id={id} size={36} /><span><b>{displayName(tree.people[id])}</b><small>{[lifespan(tree.people[id]), relationLabel(tree, id)].filter(Boolean).join(' · ')}</small></span>
+                  <Avatar id={id} size={36} /><span><b>{displayName(tree.people[id])}</b><small><Dots of={[lifespan(tree.people[id]), relationLabel(tree, id)]} /></small></span>
                 </button>
               ))}
             </div>

@@ -1,7 +1,7 @@
 import { FilePlus2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { go, useRoute } from '../app/route';
-import { openSheet } from '../app/ui';
+import { openSheet, usePhone } from '../app/ui';
 import { pickFiles, SCANS, takeFiles } from '../files/take';
 import { dateKey, formatDate } from '../model/dates';
 import { DOC_KINDS } from '../model/events';
@@ -9,7 +9,7 @@ import { displayName, fold, words } from '../model/names';
 import { placeName } from '../model/kinship';
 import type { Doc, DocKind, ID, Tree } from '../model/types';
 import { store, useTree } from '../store/store';
-import { Button, canEdit, Empty, plural } from '../ui/kit';
+import { Button, canEdit, Empty, plural, Dots } from '../ui/kit';
 import { DocThumb } from './DocThumb';
 import { openFindings } from './findings';
 import { pagesOf, useReading } from './reading';
@@ -34,6 +34,7 @@ function Gallery() {
   const [text, setText] = useState('');
   const [kind, setKind] = useState<DocKind | ''>('');
   const [show, setShow] = useState<Show>('all');
+  const phone = usePhone();
   const texts = useMemo(() => textsOf(tree), [tree.texts]);
   const all = Object.values(tree.docs);
   const kinds = [...new Set(all.map((d) => d.kind))];
@@ -49,7 +50,7 @@ function Gallery() {
       return typed.every((w) => have.some((h) => h.startsWith(w))) || (said.length > 2 && fold(texts.get(d.id) ?? '').includes(said));
     }).sort((a, b) => (a.files.length ? 0 : 1) - (b.files.length ? 0 : 1) || (dateKey(a.date) ?? Infinity) - (dateKey(b.date) ?? Infinity) || a.title.localeCompare(b.title));
   }, [tree, texts, text, kind, show]);
-  const add = canEdit() && store().backend.canUpload && <Button kind="solid" icon={FilePlus2} onClick={() => void pickFiles(SCANS).then(takeFiles)}>Add scans or photos</Button>;
+  const add = canEdit() && store().backend.canUpload && <Button kind="solid" icon={FilePlus2} onClick={() => void pickFiles(SCANS).then(takeFiles)}>{phone && Object.keys(tree.docs).length ? 'Add' : 'Add scans or photos'}</Button>;
   const bare = canEdit() && <Button onClick={() => openSheet({ type: 'doc' })}>Add a source without a scan</Button>;
 
   if (!all.length) {
@@ -71,12 +72,14 @@ function Gallery() {
       <div className="toolbar wrap">
         <input id="docs-search" type="search" aria-label="Find a document" placeholder="Title, person, or words on the page" value={text} onChange={(e) => setText(e.target.value)} />
         {kinds.length > 1 && <label className="pick"><span className="sr">Kind</span><select id="docs-kind" value={kind} onChange={(e) => setKind(e.target.value as DocKind | '')}><option value="">All kinds</option>{kinds.map((k) => <option key={k} value={k}>{DOC_KINDS[k]}</option>)}</select></label>}
-        <label className="pick"><span className="sr">Show</span><select id="docs-show" value={show} onChange={(e) => setShow(e.target.value as Show)}><option value="all">Read or not</option><option value="unread">Not transcribed yet</option><option value="review">With facts to check</option></select></label>
-        <span className="grow" />
-        {add}
+        <label className="pick"><span className="sr">Show</span><select id="docs-show" value={show} onChange={(e) => setShow(e.target.value as Show)}><option value="all">Read or not</option><option value="unread">Not read yet</option><option value="review">Facts to check</option></select></label>
+        {!phone && <><span className="grow" />{add}</>}
       </div>
       <div className="scroll">
-        <h1 className="list-title">{list.length === all.length ? plural(all.length, 'document') : `${list.length} of ${plural(all.length, 'document')}`}</h1>
+        <div className="list-head">
+          <h1 className="list-title">{list.length === all.length ? plural(all.length, 'document') : `${list.length} of ${plural(all.length, 'document')}`}</h1>
+          {phone && add}
+        </div>
         {!list.length && <Empty title="No document matches" action={<Button onClick={() => { setText(''); setKind(''); setShow('all'); }}>Clear the filters</Button>} />}
         <ul className="gallery">{list.map((d) => <Card key={d.id} doc={d} read={texts.has(d.id)} />)}</ul>
         {missing.length > 0 && (
@@ -103,8 +106,8 @@ function Card({ doc: d, read }: { doc: Doc; read: boolean }) {
       <a href={`#documents-d-${d.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go({ view: 'documents', doc: d.id }); }}>
         <DocThumb doc={d} />
         <b>{d.title}</b>
-        <small>{[DOC_KINDS[d.kind], formatDate(d.date, 'short'), pages > 1 && plural(pages, 'page')].filter(Boolean).join(' · ')}</small>
-        {(state || d.people.length > 0) && <small>{[state, d.people.slice(0, 2).map((p) => displayName(tree.people[p])).join(', ') + (d.people.length > 2 ? ` and ${d.people.length - 2} more` : '')].filter(Boolean).join(' · ')}</small>}
+        <small><Dots of={[DOC_KINDS[d.kind], formatDate(d.date, 'short'), pages > 1 && plural(pages, 'page')]} /></small>
+        {(state || d.people.length > 0) && <small><Dots of={[state, d.people.slice(0, 2).map((p) => displayName(tree.people[p])).join(', ') + (d.people.length > 2 ? ` and ${d.people.length - 2} more` : '')]} /></small>}
       </a>
     </li>
   );

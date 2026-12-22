@@ -190,7 +190,7 @@ export function composeLine(tree: Tree, ancestor: ID): string[] {
   const others = [...depths.keys()].filter((x) => x !== ancestor);
   if (!others.length) {
     const m = missingFacts(tree, ancestor).filter((x) => x === 'father' || x === 'mother');
-    return [`The line stops at ${displayName(p)} for now. ${m.length ? `Finding ${firstName(p)}'s ${m.join(' and ')} would take it back a generation.` : ''}`.trim()];
+    return [m.length === 2 ? `${firstName(p)}'s parents aren't known yet.` : `The line stops at ${displayName(p)} for now.`];
   }
   const out: string[] = [];
   const deepest = Math.max(...depths.values());

@@ -18,7 +18,7 @@ import { newId, nowIso, type EventType, type ID, type Person, type Question, typ
 import { composeLife, factsPrint, missingFacts } from '../narrative/compose';
 import { store, useTree } from '../store/store';
 import { lineFill } from '../theme';
-import { Avatar, Button, canEdit, Empty, IconButton, Menu, openPerson, plural } from '../ui/kit';
+import { Avatar, Button, canEdit, Empty, IconButton, Menu, openPerson, plural, Dots } from '../ui/kit';
 import { DocThumb } from '../docs/DocThumb';
 import { save } from './forms';
 import { MiniFan } from './MiniFan';
@@ -67,7 +67,7 @@ export function Profile({ id }: { id: ID }) {
           <h1>{displayName(p)}</h1>
           {maiden && <p>born {fullName({ given: maiden.given === p.names[0].given ? undefined : maiden.given, surname: maiden.surname })}{maiden.unsure && <Unsure />}</p>}
           {others.length > 0 && <p className="quiet">also {others.map((n) => fullName(n) + (n.unsure ? '?' : '')).join(', ')}</p>}
-          <p className="quiet">{[relationLabel(tree, id), lifespan(p) || (livingState(p) === 'yes' ? 'living' : '')].filter(Boolean).join(' · ')}</p>
+          <p className="quiet"><Dots of={[relationLabel(tree, id), lifespan(p) || (livingState(p) === 'yes' ? 'living' : '')]} /></p>
         </div>
         <MiniFan id={id} />
       </header>
@@ -217,7 +217,7 @@ function Relative({ id, say, unsure, link }: { id: ID; say?: string; unsure?: bo
     <li>
       <button type="button" className="person-row" onClick={() => openPerson(id)}>
         <Avatar id={id} size={40} />
-        <span><b>{displayName(p)}</b><small>{[say, lifespan(p)].filter(Boolean).join(' · ')}</small></span>
+        <span><b>{displayName(p)}</b><small><Dots of={[say, lifespan(p)]} /></small></span>
         {unsure && <Unsure />}
       </button>
       {link && canEdit() && <IconButton label={`Edit the link to ${displayName(p)}`} icon={Pencil} size={16} onClick={() => openSheet({ type: 'link', person: link.of, other: id, rel: link.rel })} />}
@@ -323,12 +323,12 @@ function Stories({ id, stories }: { id: ID; stories: Story[] }) {
 
 export function StoryCard({ s }: { s: Story }) {
   const tree = useTree();
-  const more = [s.teller && `told by ${s.teller}`, formatDate(s.date), placeName(tree, s.placeId)].filter(Boolean).join(' · ');
+  const more = [s.teller && `told by ${s.teller}`, formatDate(s.date), placeName(tree, s.placeId)].filter(Boolean);
   return (
     <article className="story">
       <header><h3>{s.title}</h3>{canEdit() && <IconButton label="Edit story" icon={Pencil} size={16} onClick={() => openSheet({ type: 'story', story: s.id })} />}</header>
       {s.text.split(/\n+/).map((x, i) => <p key={i}>{x}</p>)}
-      {more && <p className="quiet">{more}</p>}
+      {more.length > 0 && <p className="quiet"><Dots of={more} /></p>}
     </article>
   );
 }
@@ -362,7 +362,7 @@ function Sources({ p }: { p: Person }) {
             <li key={d.id}>
               <button type="button" onClick={() => go({ view: 'documents', doc: d.id })}>
                 <DocThumb doc={d} />
-                <span><b>{d.title}</b><small>{[DOC_KINDS[d.kind], formatDate(d.date)].filter(Boolean).join(' · ')}</small></span>
+                <span><b>{d.title}</b><small><Dots of={[DOC_KINDS[d.kind], formatDate(d.date)]} /></small></span>
               </button>
             </li>
           ))}

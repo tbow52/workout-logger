@@ -12,15 +12,17 @@ import { pickFiles, SCANS } from '../files/take';
 import { formatDate, parseDate } from '../model/dates';
 import { DOC_KINDS, EVENTS, eventLabel } from '../model/events';
 import { allEvents, lifespan, parentsOf, placeName, relationLabel, type PlacedEvent } from '../model/kinship';
-import { displayName, firstName, fold, words } from '../model/names';
+import { displayName, firstName, fold, fullName } from '../model/names';
 import { textId, type Doc, type Finding, type ID, type PageText, type Tree } from '../model/types';
 import { save } from '../person/forms';
-import { linkParent, linkPartner } from '../store/actions';
+import { linkParent, linkPartner, setParentUnsure } from '../store/actions';
 import { store, useTree } from '../store/store';
-import { Avatar, Button, canEdit, copyText, IconButton, Menu, openPerson, plural, Segmented } from '../ui/kit';
+import { Avatar, Button, canEdit, copyText, IconButton, Menu, openPerson, plural, Segmented, Dots } from '../ui/kit';
 import { Combo, findPeople, personChoice } from '../ui/inputs';
-import { acceptFinding, effectOf, likelyPeople, openFindings, skipFinding } from './findings';
-import { keepText, pagesOf, readPages, stopReading, useReading, workOnText } from './reading';
+import {
+  acceptFinding, applyName, doubtSettled, effectOf, isFact, likelyPeople, matchPeople, nameNews, openFindings, skipFinding, tiedTo, tieOf, type Tie, type Who,
+} from './findings';
+import { keepText, pagesOf, readPages, stopReading, useReading, useTrouble, workOnText } from './reading';
 import { Stage } from './Stage';
 
 type Tab = 'text' | 'facts' | 'about';
@@ -92,6 +94,8 @@ function TextTab({ doc, file, page, pages, onFacts }: { doc: Doc; file: number; 
   const edit = canEdit();
   const mine = job?.docId === doc.id;
   const unread = pages.filter((p) => !tree.texts[textId(doc.id, p.file, p.page)]);
+  const failed = useTrouble();
+  const trouble = failed?.docId === doc.id && failed.file === file && failed.page === page && <p className="doubts" role="alert"><CircleAlert size={18} aria-hidden /><span>{failed.text}</span></p>;
 
   if (mine && job.todo[0]?.file === file && job.todo[0]?.page === page) return <Working job={job} />;
   if (draft) {
@@ -121,6 +125,7 @@ function TextTab({ doc, file, page, pages, onFacts }: { doc: Doc; file: number; 
         {mine ? <p className="quiet">Other pages are being read. This one {job.todo.some((t) => t.file === file && t.page === page) ? 'is in line.' : 'isn\'t in line.'}</p> : (
           <>
             <h2>{inside ? 'This page already holds its text' : 'Not transcribed yet'}</h2>
+            {trouble}
             <ReadButtons doc={doc} file={file} page={page} claude={claude} inside={inside} unread={unread.length > 1 ? unread : undefined} />
             {edit && <div className="row"><Button icon={Pencil} onClick={type}>Type it myself</Button></div>}
           </>
@@ -134,6 +139,7 @@ function TextTab({ doc, file, page, pages, onFacts }: { doc: Doc; file: number; 
   const say = { claude: 'Read by Claude', ocr: 'Read by text recognition', pdf: 'Taken from the PDF', you: 'Typed by the family' }[kept.by];
   return (
     <div className="transcript">
+      {trouble}
       <p className="quiet">{[[kept.language, kept.script?.toLowerCase()].filter(Boolean).join(', '), say].filter(Boolean).join('. ')}.</p>
       {kept.doubts && <p className="doubts"><CircleAlert size={18} aria-hidden /><span>{kept.doubts}</span></p>}
       {kept.english && <Segmented label="Show" value={view} onChange={setView} options={[{ value: 'english', label: 'English' }, { value: 'original', label: 'Original' }, { value: 'both', label: 'Both' }]} />}
@@ -224,20 +230,10 @@ function useTextInside(doc: Doc, file: number, page: number, wanted: boolean): s
   return text;
 }
 
-type Tie = { rel: 'father' | 'mother' | 'parent' | 'partner' | 'child'; name: string };
-/** Reads "mother of Anna" as a family link. */
-export function tieOf(relation: string | undefined): Tie | undefined {
-  const m = relation?.match(/^(?:the )?(father|mother|parent|husband|wife|spouse|bride|groom|son|daughter|child)(?: \w+)? of (?:the )?(.+)$/i);
-  if (!m) return undefined;
-  const word = m[1].toLowerCase();
-  const rel = word === 'father' || word === 'mother' || word === 'parent' ? word : /son|daughter|child/.test(word) ? 'child' : 'partner';
-  return { rel, name: m[2] };
-}
-
 /** What a reading found, one person at a time. Nothing goes on a profile until someone says so. */
 function FactsTab({ doc }: { doc: Doc }) {
   const tree = useTree();
-  const [who, setWho] = useState<Record<string, ID | 'new'>>({});
+  const [who, setWho] = useState<Who>({});
   const open = openFindings(doc);
   const groups = useMemo(() => {
     const out = new Map<string, Finding[]>();
@@ -246,12 +242,7 @@ function FactsTab({ doc }: { doc: Doc }) {
   }, [doc]);
   const cited = useMemo(() => allEvents(tree).filter((e) => e.event.cites?.some((c) => c.docId === doc.id)), [tree, doc.id]);
   /** Who each name turned out to be, including ones already dealt with. */
-  const settled = useMemo(() => {
-    const out: Record<string, ID | 'new'> = {};
-    for (const [key, list] of groups) out[key] = who[key] ?? likelyPeople(tree, list[0].person, doc.people)[0];
-    for (const f of doc.findings ?? []) if (f.done === 'added' && f.personId && tree.people[f.personId]) out[fold(f.person)] = f.personId;
-    return out;
-  }, [groups, who, tree, doc]);
+  const settled = useMemo(() => matchPeople(tree, doc, who), [tree, doc, who]);
   if (!groups.length) {
     return (
       <div className="unread">
@@ -264,73 +255,80 @@ function FactsTab({ doc }: { doc: Doc }) {
   return (
     <div className="found">
       <p className="quiet">Read from the page, not proven. Compare each with the scan before adding it.</p>
-      {groups.map(([key, list]) => <Group key={key} doc={doc} list={list} to={settled[key]} onWho={(id) => setWho({ ...who, [key]: id })} settled={settled} />)}
+      {groups.map(([key, list]) => <Found key={key} doc={doc} list={list} to={settled[key]} onWho={(id) => setWho({ ...who, [key]: id })} settled={settled} />)}
       {cited.length > 0 && <section><h2>Already on profiles</h2><Cited list={cited} /></section>}
     </div>
   );
 }
 
-function Group({ doc, list, to, onWho, settled }: { doc: Doc; list: Finding[]; to?: ID | 'new'; onWho: (id: ID | 'new') => void; settled: Record<string, ID | 'new'> }) {
+function Found({ doc, list, to, onWho, settled }: { doc: Doc; list: Finding[]; to?: ID | 'new' | ''; onWho: (id: ID | 'new' | '') => void; settled: Who }) {
   const tree = useTree();
   const [off, setOff] = useState(() => new Set(list.filter((f) => !f.sure).map((f) => f.id)));
   const [text, setText] = useState('');
-  const [link, setLink] = useState(true);
+  /** Ticks someone has changed. The rest follow what seems likely. */
+  const [ticks, setTicks] = useState<{ link?: boolean; doubt?: boolean; name?: boolean }>({});
   const name = list[0].person;
+  const sure = list.every((f) => f.sure);
   const relation = list.find((f) => f.relation)?.relation;
   const tie = tieOf(relation);
-  const other = tie && Object.entries(settled).find(([k, id]) => id && id !== 'new' && k !== fold(name) && words(tie.name).every((w) => words(k).includes(w)));
-  const otherId = other?.[1] as ID | undefined;
-  const linkable = tie && otherId && otherId !== to && tree.people[otherId] && !linked(tree, tie, to, otherId);
+  const otherId = tiedTo(tree, settled, fold(name), tie);
   const picked = to && to !== 'new' ? tree.people[to] : undefined;
-  const use = list.filter((f) => !off.has(f.id));
+  const linkable = tie && otherId && otherId !== to && !linked(tree, tie, to, otherId);
+  const doubt = picked && doubtSettled(tree, tie, picked.id, otherId);
+  const news = picked && nameNews(picked, name);
+  const facts = list.filter(isFact), named = list.filter((f) => !isFact(f));
+  const use = facts.filter((f) => !off.has(f.id));
+  const on = { link: !!linkable && (ticks.link ?? true), doubt: !!doubt && (ticks.doubt ?? sure), name: !!news && (ticks.name ?? (news.kind === 'backs' ? sure : news.likely)) };
   const edit = canEdit();
   const flip = (id: ID) => setOff((old) => {
     const next = new Set(old);
     if (!next.delete(id)) next.add(id);
     return next;
   });
+  const say = (id: ID | undefined) => firstName(tree.people[id ?? '']);
   const add = () => {
-    let id: ID | undefined;
-    save(`add facts from "${doc.title}"`, `Added ${plural(use.length, 'fact')} to ${picked ? displayName(picked) : name}.`, (t) => {
-      let target: ID | 'new' = to!;
-      for (const f of use) target = acceptFinding(t, doc.id, f.id, target) ?? target;
-      if (!use.length && target === 'new') return;
-      for (const f of list) if (off.has(f.id)) skipFinding(t, doc.id, f.id);
-      id = target;
-      if (!linkable || !link || id === 'new') return;
-      if (tie.rel === 'child') linkParent(t, id, otherId);
+    const done = use.length ? `Added ${plural(use.length, 'fact')} to ${picked ? displayName(picked) : name}.` : picked ? `Saved for ${displayName(picked)}.` : `Added ${name}.`;
+    save(`add facts from "${doc.title}"`, done, (t) => {
+      let id = to as ID | 'new';
+      for (const f of [...named, ...use]) id = acceptFinding(t, doc.id, f.id, id) ?? id;
+      // With every fact unticked, someone new can still be worth adding for the family link.
+      if (id === 'new') id = acceptFinding(t, doc.id, facts[0].id, 'new', true)!;
+      for (const f of facts) if (off.has(f.id)) skipFinding(t, doc.id, f.id, id);
+      if (news && on.name) applyName(t, doc.id, id, news, sure);
+      if (doubt && on.doubt) setParentUnsure(t, doubt.child, doubt.parent, false);
+      if (!linkable || !on.link) return;
+      if (tie.rel === 'child') linkParent(t, id, otherId, { unsure: !sure });
       else if (tie.rel === 'partner') linkPartner(t, id, otherId);
       else {
         if (t.people[id].sex === 'U') t.people[id].sex = tie.rel === 'father' ? 'M' : tie.rel === 'mother' ? 'F' : 'U';
-        linkParent(t, otherId, id);
+        linkParent(t, otherId, id, { unsure: !sure });
       }
     });
   };
   const skip = () => save('skip facts', 'Skipped.', (t) => list.forEach((f) => skipFinding(t, doc.id, f.id)));
-  const say = tie && otherId && tree.people[otherId] && ({ father: `Also link as ${firstName(tree.people[otherId])}'s father`, mother: `Also link as ${firstName(tree.people[otherId])}'s mother`, parent: `Also link as ${firstName(tree.people[otherId])}'s parent`, partner: `Also link as ${firstName(tree.people[otherId])}'s partner`, child: `Also link as ${firstName(tree.people[otherId])}'s child` })[tie.rel];
+  const ready = !!to && (use.length > 0 || on.link || on.doubt || on.name || named.length > 0);
   return (
     <section className="found-who">
       <h2>{name}</h2>
       {relation && <p className="quiet">{relation}</p>}
-      <ul>
-        {list.map((f) => {
+      {named.map((f) => f.quote && <q key={f.id} translate="no">{f.quote}</q>)}
+      {!sure && !facts.length && <p className="quiet">Rests on a word that's hard to read.</p>}
+      {facts.length > 0 && <ul>
+        {facts.map((f) => {
           const effect = picked && effectOf(tree, doc, f, picked.id);
           return (
             <li key={f.id}>
-              <label className="tick">
-                <input type="checkbox" disabled={!edit} checked={!off.has(f.id)} onChange={() => flip(f.id)} />
-                <span>
-                  <b>{f.type === 'other' && f.label ? f.label : EVENTS[f.type].label}</b> {[formatDate(parseDate(f.date)), f.place, f.detail].filter(Boolean).join(', ')}
-                  {f.quote && <q translate="no">{f.quote}</q>}
-                  {!f.sure && <small>Rests on a word that's hard to read. It will be marked as not confirmed.</small>}
-                  {effect?.kind === 'backs' && <small>{firstName(picked)}'s profile already says this. Adding it makes this document the source.</small>}
-                  {effect?.kind === 'differs' && <small>{firstName(picked)}'s profile says {effect.from}. Both are kept, this one marked as not confirmed.</small>}
-                </span>
-              </label>
+              <Tick on={!off.has(f.id)} flip={() => flip(f.id)} disabled={!edit}>
+                <b>{f.type === 'other' && f.label ? f.label : EVENTS[f.type].label}</b> {[formatDate(parseDate(f.date)), f.place, f.detail].filter(Boolean).join(', ')}
+                {f.quote && <q translate="no">{f.quote}</q>}
+                {!f.sure && <small>Rests on a word that's hard to read. It will be marked as not confirmed.</small>}
+                {effect?.kind === 'backs' && <small>{firstName(picked)}'s profile already says this. Adding it makes this document the source.</small>}
+                {effect?.kind === 'differs' && <small>{firstName(picked)}'s profile says {effect.from}. Both are kept, this one marked as not confirmed.</small>}
+              </Tick>
             </li>
           );
         })}
-      </ul>
+      </ul>}
       {edit && (
         <>
           <div className="field">
@@ -338,8 +336,8 @@ function Group({ doc, list, to, onWho, settled }: { doc: Doc; list: Finding[]; t
             {picked || to === 'new' ? (
               <div className="picked">
                 {picked ? <Avatar id={picked.id} size={38} /> : <span className="avatar blank" aria-hidden>+</span>}
-                <span><b>{picked ? displayName(picked) : `${name}, as a new person`}</b>{picked && <small>{[lifespan(picked), relationLabel(tree, picked.id)].filter(Boolean).join(' · ')}</small>}</span>
-                <Button onClick={() => { onWho('' as ID); setText(''); }}>Change</Button>
+                <span><b>{picked ? displayName(picked) : `${name}, as a new person`}</b>{picked && <small><Dots of={[lifespan(picked), relationLabel(tree, picked.id)]} /></small>}</span>
+                <Button onClick={() => { onWho(''); setText(''); }}>Change</Button>
               </div>
             ) : (
               <Combo id={`who-${list[0].id}`} text={text} onText={setText} placeholder="Find in your tree"
@@ -347,9 +345,15 @@ function Group({ doc, list, to, onWho, settled }: { doc: Doc; list: Finding[]; t
                 onPick={onWho} />
             )}
           </div>
-          {linkable && say && <label className="tick"><input type="checkbox" checked={link} onChange={(e) => setLink(e.target.checked)} /><span>{say}</span></label>}
+          {news && (
+            <Tick on={on.name} flip={() => setTicks({ ...ticks, name: !on.name })}>
+              {news.kind === 'backs' ? `This confirms the name ${fullName(news.name)}` : `Also add the name ${fullName(news.name)}${news.name.kind === 'birth' ? ' as the name at birth' : news.name.kind === 'other' ? ' as another spelling' : ''}`}
+            </Tick>
+          )}
+          {doubt && <Tick on={on.doubt} flip={() => setTicks({ ...ticks, doubt: !on.doubt })}>This confirms that {say(doubt.parent)} is {say(doubt.child)}'s {tree.people[doubt.parent].sex === 'M' ? 'father' : tree.people[doubt.parent].sex === 'F' ? 'mother' : 'parent'}</Tick>}
+          {linkable && <Tick on={on.link} flip={() => setTicks({ ...ticks, link: !on.link })}>Also link as {say(otherId)}'s {tie.rel}</Tick>}
           <div className="row">
-            <Button kind="solid" icon={Check} disabled={!to || (!use.length && !(linkable && link && picked))} onClick={add}>{use.length ? `Add ${plural(use.length, 'fact')}` : 'Add'}</Button>
+            <Button kind="solid" icon={Check} disabled={!ready} onClick={add}>{use.length ? `Add ${plural(use.length, 'fact')}` : picked ? 'Confirm' : 'Add'}</Button>
             <Button kind="plain" onClick={skip}>Skip</Button>
           </div>
         </>
@@ -358,8 +362,12 @@ function Group({ doc, list, to, onWho, settled }: { doc: Doc; list: Finding[]; t
   );
 }
 
+const Tick = ({ on, flip, disabled, children }: { on: boolean; flip: () => void; disabled?: boolean; children: ReactNode }) => (
+  <label className="tick"><input type="checkbox" checked={on} disabled={disabled} onChange={flip} /><span>{children}</span></label>
+);
+
 /** Whether a link exists already, or its place is taken by someone else. */
-function linked(tree: Tree, tie: Tie, a: ID | 'new' | undefined, b: ID): boolean {
+function linked(tree: Tree, tie: Tie, a: ID | 'new' | '' | undefined, b: ID): boolean {
   const child = tie.rel === 'child' ? a : b, parent = tie.rel === 'child' ? b : a;
   if (tie.rel === 'partner') return !!a && a !== 'new' && Object.values(tree.families).some((f) => f.partners.includes(a) && f.partners.includes(b));
   if (!child || child === 'new') return false;
@@ -400,7 +408,7 @@ function AboutTab({ doc }: { doc: Doc }) {
       {canEdit() && <div className="row"><Button icon={Pencil} onClick={() => openSheet({ type: 'doc', doc: doc.id })}>Edit details</Button></div>}
       {doc.people.length > 0 && (
         <section><h2>People</h2><ul>{doc.people.filter((p) => tree.people[p]).map((p) => (
-          <li key={p}><button type="button" className="person-row" onClick={() => openPerson(p)}><Avatar id={p} size={38} /><span><b>{displayName(tree.people[p])}</b><small>{[lifespan(tree.people[p]), relationLabel(tree, p)].filter(Boolean).join(' · ')}</small></span></button></li>
+          <li key={p}><button type="button" className="person-row" onClick={() => openPerson(p)}><Avatar id={p} size={38} /><span><b>{displayName(tree.people[p])}</b><small><Dots of={[lifespan(tree.people[p]), relationLabel(tree, p)]} /></small></span></button></li>
         ))}</ul></section>
       )}
       {cited.length > 0 && <section><h2>Facts this backs up</h2><Cited list={cited} /></section>}

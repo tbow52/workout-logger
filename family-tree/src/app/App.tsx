@@ -57,7 +57,7 @@ export function App() {
       <Header phone={phone} />
       {isSample() && (
         <div className="banner">
-          <span>This is a made-up family for trying things out. Nothing you change here is saved.</span>
+          <span>{phone ? 'A made-up family for trying things out. Nothing here is saved.' : 'This is a made-up family for trying things out. Nothing you change here is saved.'}</span>
           <Button onClick={leaveSample}>Back to my tree</Button>
         </div>
       )}

@@ -57,13 +57,13 @@ const isPackage = (f: File) => /\.(zip|gdz|json)$/i.test(f.name);
 /** Works out what each file is: a family tree, a backup or a scan. Dropping and picking both end here. */
 export async function takeFiles(files: File[]): Promise<void> {
   if (!files.length) return;
-  if (!store().backend.canEdit) return toast("You can look at this tree but not add to it.", { bad: true });
+  if (!store().backend.canEdit) return void toast("You can look at this tree but not add to it.", { bad: true });
   const tree = files.find((f) => isGedcom(f) || isPackage(f));
   const scans = files.filter(isScan);
   if (tree) return readTree(tree, scans);
-  if (!scans.length) return toast('That kind of file has no place here. Add pictures, PDFs, TIFFs, GEDCOM files or a backup.', { bad: true });
-  if (!Object.keys(store().state.tree.people).length) return toast('Start the tree with a person first, then add documents.', { bad: true });
-  if (!store().backend.canUpload) return toast("Files can't be stored on this page. Facts and stories still can.", { bad: true });
+  if (!scans.length) return void toast('That kind of file has no place here. Add pictures, PDFs, TIFFs, GEDCOM files or a backup.', { bad: true });
+  if (!Object.keys(store().state.tree.people).length) return void toast('Start the tree with a person first, then add documents.', { bad: true });
+  if (!store().backend.canUpload) return void toast("Files can't be stored on this page. Facts and stories still can.", { bad: true });
   const added = await addFiles(scans);
   if (!added.length) return;
   const { docs } = store().state.tree;

@@ -71,16 +71,20 @@ export function PeopleView() {
     return { n, name: ["Father's father", "Father's mother", "Mother's father", "Mother's mother"][n] };
   }), [tree]);
 
+  const order = <label className="pick"><span className={phone ? 'sr' : ''}>Sort by</span><select id="people-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="close">Closest first</option><option value="name">Surname</option><option value="born">Birth</option></select></label>;
   return (
     <section className="view" aria-label="People">
       <div className="toolbar wrap">
         <input id="people-search" type="search" aria-label="Find in this list" placeholder="Name, place or year" value={text} onChange={(e) => setText(e.target.value)} />
         <label className="pick"><span className={phone ? 'sr' : ''}>Show</span><select id="people-show" value={show} onChange={(e) => setShow(e.target.value as Show)}>{Object.entries(SHOW).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pick"><span className={phone ? 'sr' : ''}>Line</span><select id="people-line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All lines</option>{lines.map((l) => <option key={l.n} value={l.n}>{l.name}</option>)}</select></label>
-        <label className="pick"><span className={phone ? 'sr' : ''}>Sort by</span><select id="people-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="close">Closest first</option><option value="name">Surname</option><option value="born">Birth</option></select></label>
+        {!phone && order}
       </div>
       <div className="scroll" ref={box}>
-        <h1 className="list-title">{rows.length === total ? plural(total, 'person', 'people') : `${rows.length.toLocaleString('en-US')} of ${plural(total, 'person', 'people')}`}</h1>
+        <div className="list-head">
+          <h1 className="list-title">{rows.length === total ? plural(total, 'person', 'people') : `${rows.length.toLocaleString('en-US')} of ${plural(total, 'person', 'people')}`}</h1>
+          {phone && order}
+        </div>
         {!rows.length && <Empty title="Nobody matches" action={<Button onClick={() => { setText(''); setLine(''); setShow('all'); }}>Clear the filters</Button>} />}
         {rows.length > 0 && (
           <div id="people-rows" role="table" aria-label="People" aria-rowcount={rows.length} className="people">
