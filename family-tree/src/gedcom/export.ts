@@ -1,10 +1,21 @@
 import { gedcomDate, today } from '../model/dates';
 import { EVENTS } from '../model/events';
+import { linkIn, linkTo } from '../model/kept';
 import { indexOf } from '../model/kinship';
-import type { ChildKind, Citation, ID, LifeEvent, PersonName, Tree } from '../model/types';
+import type { ChildKind, Citation, Doc, DocKind, ID, LifeEvent, Narrative, PersonName, Story, Tree } from '../model/types';
+import { writeLines } from './text';
 
 const NAME_TYPE: Record<string, string> = { birth: 'birth', married: 'married', aka: 'aka', immigrant: 'immigrant', religious: 'religious', other: 'other' };
 const PEDI: Record<ChildKind, string> = { birth: 'birth', adopted: 'adopted', foster: 'foster', step: 'step' };
+/** Tags whose value says what happened, and the tag that says it for some others. */
+const VALUED = new Set(['OCCU', 'EDUC', 'RELI', 'PROP', 'EVEN', '_MILT']);
+const DETAIL_TAG: Record<string, string> = { DEAT: 'CAUS', BURI: 'ADDR' };
+const RECORDS: Partial<Record<DocKind, string>> = { birth: 'BIRT', baptism: 'BAPM', marriage: 'MARR', death: 'DEAT', burial: 'BURI', census: 'CENS', immigration: 'IMMI', will: 'WILL' };
+
+/** GEDCOM has no stories, so they travel as notes. An import uses these to recognize its own. */
+export const storyNote = (s: Pick<Story, 'title' | 'teller' | 'text'>): string => `${s.title}${s.teller ? ` (told by ${s.teller})` : ''}\n${s.text}`;
+export const lifeNote = (n: Pick<Narrative, 'text'>): string => `Life story\n${n.text}`;
+export const TRANSLATION = 'English translation:';
 
 /** Writes the tree as GEDCOM 5.5.1, the version nearly every genealogy program reads. */
 export function exportGedcom(tree: Tree): string {
@@ -15,22 +26,20 @@ export function exportGedcom(tree: Tree): string {
   Object.keys(tree.docs).forEach((id, i) => xref.set(id, `S${i + 1}`));
   const ref = (id: ID) => `@${xref.get(id)}@`;
 
-  /** Adds one line, split so that no line passes the 255 character limit. */
-  const line = (level: number, tag: string, value = '', isRef = false) => {
-    const text = isRef ? value : value.replace(/@/g, '@@');
-    text.split('\n').forEach((part, i) => {
-      const chars = [...part];
-      let first = true;
-      do {
-        let take = 180;
-        // Many programs trim spaces at line ends, so a split must fall inside a word, and never inside "@@".
-        while (take > 100 && chars.length > take && (chars[take - 1] === ' ' || chars[take] === ' ' || chars[take - 1] === '@' || chars[take] === '@')) take--;
-        const piece = chars.splice(0, take).join('');
-        const [lv, tg] = first ? (i === 0 ? [level, tag] : [level + 1, 'CONT']) : [level + 1, 'CONC'];
-        out.push(`${lv} ${tg}${piece ? ` ${piece}` : ''}`);
-        first = false;
-      } while (chars.length);
-    });
+  /** Adds a value, or a link or date in its own @ notation when `isRef` is set. */
+  const line = (level: number, tag: string, value = '', isRef = false) =>
+    void out.push(...writeLines(level, tag, isRef ? value : value.replace(/@/g, '@@')));
+  /** Adds lines kept from an imported file. A link to someone since removed goes, with the lines under it. */
+  const kept = (lines: string[] | undefined) => {
+    let gone = Infinity;
+    for (const l of lines ?? []) {
+      const level = parseInt(l, 10);
+      if (level > gone) continue;
+      gone = Infinity;
+      const id = linkIn(l);
+      if (id && !xref.has(id)) gone = level;
+      else out.push(id ? l.replace(linkTo(id), ref(id)) : l);
+    }
   };
   const cite = (level: number, cites: Citation[] | undefined) => {
     for (const c of cites ?? []) {
@@ -56,13 +65,13 @@ export function exportGedcom(tree: Tree): string {
   };
   const event = (e: LifeEvent) => {
     const { tag } = EVENTS[e.type];
-    const attribute = ['OCCU', 'EDUC', 'RELI', 'PROP'].includes(tag);
+    const valued = VALUED.has(tag);
     const bare = !e.date && !e.placeId && !e.detail;
-    line(1, tag, attribute ? e.detail ?? '' : bare && tag !== 'EVEN' ? 'Y' : '');
+    line(1, tag, valued ? e.detail ?? '' : bare ? 'Y' : '');
     if (tag === 'EVEN') line(2, 'TYPE', e.label || (e.type === 'separation' ? 'Separation' : 'Event'));
     if (e.date) line(2, 'DATE', gedcomDate(e.date), true);
     place(2, e.placeId);
-    if (e.detail && !attribute) line(2, tag === 'DEAT' ? 'CAUS' : tag === 'EVEN' ? 'AGNC' : 'TYPE', e.detail);
+    if (e.detail && !valued) line(2, DETAIL_TAG[tag] ?? 'TYPE', e.detail);
     if (e.unsure) line(2, '_UNSURE', 'Y');
     if (e.note) line(2, 'NOTE', e.note);
     cite(2, e.cites);
@@ -111,24 +120,33 @@ export function exportGedcom(tree: Tree): string {
         line(2, 'STAT', 'challenged');
         for (const u of link.unsure) if (xref.has(u)) line(2, '_UNSURE', ref(u), true);
       }
+      cite(2, link?.cites);
     }
     for (const fid of index.partnerFamilies.get(p.id) ?? []) line(1, 'FAMS', ref(fid), true);
     for (const n of p.notes ?? []) line(1, 'NOTE', n.text);
-    for (const s of index.storiesOf.get(p.id) ?? []) line(1, 'NOTE', `${s.title}${s.teller ? ` (told by ${s.teller})` : ''}\n${s.text}`);
+    for (const s of index.storiesOf.get(p.id) ?? []) line(1, 'NOTE', storyNote(s));
+    if (tree.narratives[p.id]) line(1, 'NOTE', lifeNote(tree.narratives[p.id]));
     cite(1, p.cites);
-    if (p.portrait) portrait(p.portrait);
+    // Records that name this person without being the source of a fact, and pictures of them.
+    const homes = (index.partnerFamilies.get(p.id) ?? []).map((f) => tree.families[f]);
+    const links = (index.parentFamilies.get(p.id) ?? []).flatMap((f) => tree.families[f].children.filter((c) => c.id === p.id));
+    const shown = new Set([p, ...p.names, ...p.events, ...homes, ...homes.flatMap((f) => f.events), ...links].flatMap((x) => x.cites ?? []).map((c) => c.docId));
+    for (const d of index.docsOf.get(p.id) ?? []) {
+      if (fileOf(d) && (d.id === p.portrait || d.kind === 'photo')) picture(d, d.id === p.portrait);
+      else if (!shown.has(d.id)) line(1, 'SOUR', ref(d.id), true);
+    }
+    if (p.portrait && !index.docsOf.get(p.id)?.some((d) => d.id === p.portrait) && tree.docs[p.portrait]) picture(tree.docs[p.portrait], true);
     refs(p.refs);
-    out.push(...(p.raw ?? []));
+    kept(p.raw);
   }
-  function portrait(id: ID) {
-    const doc = tree.docs[id];
-    const file = doc?.files[0]?.name ?? doc?.missing?.[0];
+  function picture(doc: Doc, main: boolean) {
+    const file = fileOf(doc);
     if (!file) return;
     line(1, 'OBJE');
     line(2, 'FILE', file);
     line(3, 'FORM', extension(file));
     line(2, 'TITL', doc.title);
-    line(2, '_PRIM', 'Y');
+    if (main) line(2, '_PRIM', 'Y');
   }
   function refs(list: { type: string; value: string }[] | undefined) {
     for (const r of list ?? []) {
@@ -158,17 +176,25 @@ export function exportGedcom(tree: Tree): string {
     f.events.forEach(event);
     for (const n of f.notes ?? []) line(1, 'NOTE', n.text);
     cite(1, f.cites);
-    out.push(...(f.raw ?? []));
+    kept(f.raw);
   }
 
   for (const d of Object.values(tree.docs)) {
     out.push(`0 @${xref.get(d.id)}@ SOUR`);
     line(1, 'TITL', d.title);
+    line(1, '_KIND', d.kind);
+    if ((d.date || d.placeId) && !d.raw?.some((l) => l.startsWith('1 DATA'))) {
+      line(1, 'DATA');
+      line(2, 'EVEN', RECORDS[d.kind] ?? 'EVEN');
+      if (d.date) line(3, 'DATE', gedcomDate(d.date), true);
+      place(3, d.placeId);
+    }
     if (d.author) line(1, 'AUTH', d.author);
     if (d.publication) line(1, 'PUBL', d.publication);
     if (d.repository) line(1, 'REPO', d.repository);
     const pages = Object.values(tree.texts).filter((t) => t.docId === d.id).sort((a, b) => a.file - b.file || a.page - b.page);
-    const words = pages.map((t) => [t.original, t.english && `English translation:\n${t.english}`].filter(Boolean).join('\n\n')).join('\n\n');
+    const english = pages.map((t) => t.english).filter(Boolean).join('\n\n');
+    const words = [...pages.map((t) => t.original), english && `${TRANSLATION}\n${english}`].filter(Boolean).join('\n\n');
     if (words) line(1, 'TEXT', words);
     if (d.url) line(1, '_LINK', d.url);
     if (d.note) line(1, 'NOTE', d.note);
@@ -179,10 +205,11 @@ export function exportGedcom(tree: Tree): string {
       line(2, 'TITL', d.title);
     }
     refs(d.refs);
-    out.push(...(d.raw ?? []));
+    kept(d.raw);
   }
   out.push('0 TRLR');
   return `\ufeff${out.join('\r\n')}\r\n`;
 }
 
+const fileOf = (d: Doc): string | undefined => d.files[0]?.name ?? d.missing?.[0];
 const extension = (file: string): string => file.match(/\.(\w{2,4})$/)?.[1].toLowerCase() ?? 'jpg';

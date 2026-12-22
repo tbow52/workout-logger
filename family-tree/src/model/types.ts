@@ -225,7 +225,7 @@ export interface PageText {
   english?: string;
   /** Words the reader couldn't make out. */
   doubts?: string;
-  by: 'claude' | 'ocr' | 'pdf' | 'you';
+  by: 'claude' | 'ocr' | 'pdf' | 'you' | 'import';
   at: string;
 }
 

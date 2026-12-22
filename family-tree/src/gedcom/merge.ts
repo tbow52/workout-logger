@@ -2,9 +2,11 @@ import { produce } from 'immer';
 import { datesAgree, formatDate, yearOf } from '../model/dates';
 import { EVENTS } from '../model/events';
 import { addEvent, citeKey, union } from '../model/facts';
+import { joinKept, relink } from '../model/kept';
 import { birthLike, childrenOf, deathLike, parentRefs, partnersOf, placeName } from '../model/kinship';
 import { displayName, fold, givenNamesMatch, words } from '../model/names';
-import { nowIso, textId, type Citation, type ID, type LifeEvent, type Person, type PersonName, type Tree } from '../model/types';
+import { nowIso, textId, type Citation, type Doc, type ID, type LifeEvent, type Person, type PersonName, type Tree } from '../model/types';
+import { lifeNote, storyNote } from './export';
 
 export interface Match {
   /** Person in the file being added. */
@@ -93,64 +95,103 @@ function factScore(from: Tree, a: Person, to: Tree, b: Person): { score: number;
   return { score, why };
 }
 
+interface Pair {
+  a: Card;
+  b: Card;
+  score: number;
+  why: string[];
+}
+
+const nameless = (c: Card): boolean => c.names.every((n) => !n.given.length && !n.surname);
+const KIN = ['parent', 'partner', 'child'] as const;
+/** Names this alike are worth following to the relatives. */
+const ALIKE = 6;
+
 /** Finds people in the file who are probably already in the tree. */
 export function findMatches(tree: Tree, incoming: Tree): Match[] {
   const mine = Object.values(tree.people).map(cardOf);
   const theirs = Object.values(incoming.people).map(cardOf);
-  const bySurname = new Map<string, Card[]>();
-  const byGiven = new Map<string, Card[]>();
+  const lists = { surname: new Map<string, Card[]>(), first: new Map<string, Card[]>(), noSurname: new Map<string, Card[]>(), ref: new Map<string, Card[]>() };
   const put = (m: Map<string, Card[]>, k: string, c: Card) => (m.get(k) ?? m.set(k, []).get(k)!).push(c);
-  for (const c of mine) for (const n of c.names) {
-    if (n.surname) put(bySurname, n.surname, c);
-    if (n.given[0]) put(byGiven, n.given[0][0], c);
+  for (const c of mine) {
+    for (const r of c.refs) put(lists.ref, r, c);
+    for (const n of c.names) {
+      if (n.surname) put(lists.surname, n.surname, c);
+      if (!n.given[0]) continue;
+      put(lists.first, n.given[0], c);
+      if (!n.surname) put(lists.noSurname, n.given[0], c);
+    }
   }
   const small = mine.length <= 200;
 
-  const base = new Map<string, { a: Card; b: Card; score: number; why: string[] }>();
+  const base = new Map<string, Pair>();
+  /** Scores two people by themselves, once. Returns the pair when it's new and possible. */
+  const compare = (a: Card, b: Card): Pair | undefined => {
+    const key = `${a.id} ${b.id}`;
+    if (base.has(key) || (a.sex !== 'U' && b.sex !== 'U' && a.sex !== b.sex)) return undefined;
+    let pair: Pair;
+    if ([...a.refs].some((r) => b.refs.has(r))) pair = { a, b, score: 40, why: ['same record number'] };
+    else {
+      const n = nameScore(a, b);
+      if (n.score < -1) return undefined;
+      const f = factScore(incoming, a.person, tree, b.person);
+      pair = { a, b, score: n.score + f.score, why: [...n.why, ...f.why] };
+    }
+    base.set(key, pair);
+    return pair;
+  };
   for (const a of theirs) {
     const pool = new Set<Card>();
+    const add = (found: Card[] | undefined) => found?.forEach((c) => pool.add(c));
+    for (const r of a.refs) add(lists.ref.get(r));
     for (const n of a.names) {
-      for (const c of bySurname.get(n.surname) ?? []) pool.add(c);
-      // In a small tree a woman may be entered under her married name only, so compare more widely.
-      if (small && n.given[0]) for (const c of byGiven.get(n.given[0][0]) ?? []) pool.add(c);
+      if (n.surname) add(lists.surname.get(n.surname));
+      if (n.given[0]) add((n.surname ? lists.noSurname : lists.first).get(n.given[0]));
     }
-    if (a.refs.size) for (const c of mine) if ([...a.refs].some((r) => c.refs.has(r))) pool.add(c);
-    if (small) for (const c of mine) if (c.names.some((n) => a.names.some((m) => m.given[0] && n.given[0] && givenNamesMatch(m.given[0], n.given[0])))) pool.add(c);
-    for (const b of pool) {
-      if (a.sex !== 'U' && b.sex !== 'U' && a.sex !== b.sex) continue;
-      if ([...a.refs].some((r) => b.refs.has(r))) {
-        base.set(`${a.id} ${b.id}`, { a, b, score: 40, why: ['same record number'] });
-        continue;
-      }
-      const n = nameScore(a, b);
-      if (n.score < -1) continue;
-      const f = factScore(incoming, a.person, tree, b.person);
-      base.set(`${a.id} ${b.id}`, { a, b, score: n.score + f.score, why: [...n.why, ...f.why] });
+    // In a small tree a woman may be entered under her married name only, so compare more widely.
+    if (small) add(mine.filter((c) => c.names.some((n) => a.names.some((m) => m.given[0] && n.given[0] && givenNamesMatch(m.given[0], n.given[0])))));
+    for (const b of pool) compare(a, b);
+  }
+
+  // One tree at a time, since looking someone up needs an index of the whole tree.
+  const relatives = (t: Tree) => new Map(Object.keys(t.people).map((id) => [id, {
+    parent: parentRefs(t, id).map((r) => r.id), partner: partnersOf(t, id).map((p) => p.id), child: childrenOf(t, id),
+  }]));
+  const kinIn = relatives(incoming), kinHere = relatives(tree);
+  const cardIn = new Map(theirs.map((c) => [c.id, c])), cardHere = new Map(mine.map((c) => [c.id, c]));
+  // Someone with no surname, or no name at all, is found through relatives who do match.
+  const trail = [...base.values()].filter((p) => p.score >= ALIKE);
+  for (const { a, b } of trail) {
+    for (const kind of KIN) for (const x of kinIn.get(a.id)![kind]) for (const y of kinHere.get(b.id)![kind]) {
+      const found = compare(cardIn.get(x)!, cardHere.get(y)!);
+      if (found && found.score >= ALIKE) trail.push(found);
     }
   }
 
   // Relatives settle it: two Annas with the same husband and the same son are the same Anna.
-  const relatives = (t: Tree, id: ID) => ({
-    parent: parentRefs(t, id).map((r) => r.id), partner: partnersOf(t, id).map((p) => p.id), child: childrenOf(t, id),
-  });
   const out: Match[] = [];
   for (const { a, b, score, why } of base.values()) {
-    const ra = relatives(incoming, a.id), rb = relatives(tree, b.id);
+    const ra = kinIn.get(a.id)!, rb = kinHere.get(b.id)!;
     let bonus = 0;
-    const kin: string[] = [];
-    for (const kind of ['parent', 'partner', 'child'] as const) {
+    const kin: string[] = [], kinds = new Set<string>();
+    for (const kind of KIN) {
       const used = new Set<ID>();
       for (const x of ra[kind]) {
         const y = rb[kind].find((r) => !used.has(r) && (base.get(`${x} ${r}`)?.score ?? 0) >= 2);
         if (!y) continue;
         used.add(y);
-        // A relative whose full name matches too says more than one who is only similar.
-        bonus += (kind === 'partner' ? 3 : 2.5) + ((base.get(`${x} ${y}`)?.score ?? 0) >= 6 ? 0.5 : 0);
+        kinds.add(kind);
+        // A relative whose full name matches too says more than one who is only similar, above all a spouse.
+        const sure = base.get(`${x} ${y}`)!.score >= ALIKE;
+        bonus += kind === 'partner' ? (sure ? 5 : 3) : sure ? 3 : 2.5;
         kin.push(`${kind} ${displayName(tree.people[y])}`);
       }
     }
-    const total = score + Math.min(bonus, 9);
-    if (total >= POSSIBLE) out.push({ from: a.id, to: b.id, score: total, likely: total >= LIKELY, why, kin });
+    const blank = [a, b].filter(nameless).length;
+    // The same husband's unnamed wife in both, or the unnamed mother of the same child.
+    const unnamed = blank === 2 && kin.length ? 4.5 : blank && kinds.has('partner') && kinds.has('child') ? 2 : 0;
+    const total = score + Math.min(bonus, 9) + unnamed;
+    if (total >= POSSIBLE) out.push({ from: a.id, to: b.id, score: total, likely: total >= LIKELY, why: blank === 2 ? [...why, 'neither has a name yet'] : why, kin });
   }
 
   // One person can only be one other person, so the best pairs go first.
@@ -199,10 +240,17 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
         result.added.places++;
       }
     }
-    const docKey = (d: { title: string; author?: string; files: unknown[]; missing?: string[] }) => `${fold(d.title)}|${fold(d.author ?? '')}`;
-    const docByTitle = new Map(Object.values(t.docs).map((d) => [docKey(d), d.id]));
+    const docKey = (d: Doc) => `${fold(d.title)}|${fold(d.author ?? '')}`;
+    const fileNames = (d: Doc) => [...d.files.map((f) => fold(f.name)), ...(d.missing ?? []).map(fold)];
+    const docsByTitle = new Map<string, Doc[]>();
+    for (const d of Object.values(tree.docs)) (docsByTitle.get(docKey(d)) ?? docsByTitle.set(docKey(d), []).get(docKey(d))!).push(d);
     for (const d of Object.values(incoming.docs)) {
-      const known = docByTitle.get(docKey(d));
+      // Two pictures called "Wedding" are two pictures, unless they share a file.
+      const mine = fileNames(d);
+      const known = docsByTitle.get(docKey(d))?.find((x) => {
+        const theirs = fileNames(x);
+        return !mine.length || !theirs.length || theirs.some((f) => mine.includes(f));
+      })?.id;
       if (!known) {
         t.docs[d.id] = { ...d, people: [...new Set(d.people.map(to))], ...(d.placeId && { placeId: to(d.placeId) }) };
         result.added.docs++;
@@ -212,6 +260,8 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
       const old = t.docs[known];
       old.people = [...new Set([...old.people, ...d.people.map(to)])];
       for (const k of ['author', 'publication', 'repository', 'url', 'note', 'date'] as const) if (!old[k] && d[k]) Object.assign(old, { [k]: d[k] });
+      if (!old.placeId && d.placeId) old.placeId = to(d.placeId);
+      if (old.kind === 'other') old.kind = d.kind;
       const have = new Set([...old.files.map((f) => fold(f.name)), ...(old.missing ?? []).map(fold)]);
       const missing = [...(old.missing ?? []), ...(d.missing ?? []).filter((m) => !have.has(fold(m)))];
       if (missing.length) old.missing = missing;
@@ -237,6 +287,8 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
       return changed;
     };
 
+    // A story comes back as a note when the file was once exported from here.
+    const told = new Set([...Object.values(tree.stories).map(storyNote), ...Object.values(tree.narratives).map(lifeNote)]);
     for (const p of Object.values(incoming.people)) {
       const target = id.get(p.id);
       const copy: Person = {
@@ -255,14 +307,12 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
       if (old.sex === 'U') old.sex = copy.sex;
       if (!old.living && copy.living) old.living = copy.living;
       addEvents(old.events, p.events, target);
-      const notes = union(old.notes, copy.notes, (n) => n.text);
+      const notes = union(old.notes, copy.notes?.filter((n) => !told.has(n.text)), (n) => n.text);
       if (notes) old.notes = notes;
       const c = union(old.cites, copy.cites, citeKey);
       if (c) old.cites = c;
       const refs = union(old.refs, copy.refs, (r) => `${r.type}:${r.value}`);
       if (refs) old.refs = refs;
-      const raw = union(old.raw, copy.raw, (r) => r);
-      if (raw) old.raw = raw;
       if (!old.portrait && copy.portrait) old.portrait = copy.portrait;
       if (JSON.stringify(old) !== before) {
         old.at = at;
@@ -297,6 +347,7 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
         }
         continue;
       }
+      id.set(f.id, same.id);
       const before = JSON.stringify(same);
       for (const p of partners) if (!same.partners.includes(p)) same.partners.push(p);
       for (const c of children) {
@@ -311,11 +362,20 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
       addEvents(same.events, f.events);
       const notes = union(same.notes, f.notes, (n) => n.text);
       if (notes) same.notes = notes;
-      const raw = union(same.raw, f.raw, (r) => r);
-      if (raw) same.raw = raw;
       if (JSON.stringify(same) !== before) same.at = at;
     }
+    // Kept lines can point to anyone in the file, so they wait until everyone has their place.
+    for (const table of ['people', 'families', 'docs'] as const) {
+      for (const row of Object.values(incoming[table])) {
+        const home = row.raw && t[table][to(row.id)];
+        if (!home) continue;
+        const joined = joinKept(to(row.id) === row.id ? undefined : home.raw, relink(row.raw, to));
+        if (joined) home.raw = joined;
+      }
+    }
 
+    // A file has one text for a whole document, so it's only of use when none of its pages has been read.
+    const read = new Set(Object.values(tree.texts).map((x) => x.docId));
     for (const table of ['texts', 'stories', 'questions', 'narratives'] as const) {
       for (const row of Object.values(incoming[table])) {
         if (t[table][row.id]) continue;
@@ -324,7 +384,7 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
         if ('docId' in copy) {
           copy.docId = to(copy.docId);
           copy.id = textId(copy.docId, copy.file, copy.page);
-          if (t.texts[copy.id]) continue;
+          if (read.has(copy.docId)) continue;
         }
         if (table === 'narratives') copy.id = to(copy.id);
         (t[table] as Record<ID, unknown>)[copy.id] = copy;

@@ -1,3 +1,5 @@
+import { addEvent, citeKey, union } from '../model/facts';
+import { joinKept, linkIn, relink } from '../model/kept';
 import { indexOf, parentRefs, parentsOf } from '../model/kinship';
 import {
   newId, nowIso, type ChildKind, type DateValue, type Family, type ID, type LifeEvent, type Person, type PersonName, type Place, type Sex, type Tree,
@@ -203,6 +205,10 @@ export function tidyPlaces(t: Tree): void {
   for (const id of Object.keys(t.places)) if (!used.has(id)) delete t.places[id];
 }
 
+const joinRecords = (a: Partial<Pick<Person, 'notes' | 'cites' | 'refs'>>, b: typeof a) => ({
+  notes: union(a.notes, b.notes, (n) => n.text), cites: union(a.cites, b.cites, citeKey), refs: union(a.refs, b.refs, (r) => `${r.type}:${r.value}`),
+});
+
 /** Joins two entries for the same person. `from` disappears into `into`. */
 export function mergePeople(t: Tree, from: ID, into: ID): void {
   const a = t.people[from] as Person, b = t.people[into] as Person;
@@ -210,11 +216,14 @@ export function mergePeople(t: Tree, from: ID, into: ID): void {
     const dup = b.names.some((x) => fold(`${x.given ?? ''}|${x.surname ?? ''}`) === fold(`${n.given ?? ''}|${n.surname ?? ''}`));
     if (!dup && (n.given || n.surname)) b.names.push({ ...n, kind: n.kind ?? 'aka' });
   }
-  const seen = new Set(b.events.map((e) => JSON.stringify([e.type, e.label, e.date, e.placeId, e.detail])));
-  for (const e of a.events) if (!seen.has(JSON.stringify([e.type, e.label, e.date, e.placeId, e.detail]))) b.events.push(e);
+  const placeText = (p: ID | undefined) => (p && t.places[p]?.name) || '';
+  for (const e of a.events) addEvent(b.events, e, placeText);
   if (b.sex === 'U') b.sex = a.sex;
   if (!b.living && a.living) b.living = a.living;
-  for (const k of ['notes', 'cites', 'refs', 'raw'] as const) if (a[k]?.length) Object.assign(b, { [k]: [...(b[k] ?? []), ...a[k]!] });
+  const { notes, cites, refs } = joinRecords(b, a);
+  Object.assign(b, { ...(notes && { notes }), ...(cites && { cites }), ...(refs && { refs }) });
+  const raw = joinKept(b.raw, a.raw);
+  if (raw) b.raw = raw;
   if (!b.portrait && a.portrait) b.portrait = a.portrait;
   const swap = (list: ID[]) => [...new Set(list.map((x) => (x === from ? into : x)))];
   for (const f of Object.values(t.families)) {
@@ -231,6 +240,7 @@ export function mergePeople(t: Tree, from: ID, into: ID): void {
       }
     }
   }
+  const moved = new Map([[from, into]]);
   // Two families with the same couple become one.
   const byCouple = new Map<string, Family>();
   for (const f of Object.values(t.families)) {
@@ -242,7 +252,12 @@ export function mergePeople(t: Tree, from: ID, into: ID): void {
       continue;
     }
     for (const c of f.children) if (!first.children.some((x) => x.id === c.id)) first.children.push(c);
-    first.events.push(...f.events);
+    for (const e of f.events) addEvent(first.events, e, placeText);
+    const { notes, cites } = joinRecords(first, f);
+    Object.assign(first, { ...(notes && { notes }), ...(cites && { cites }) });
+    const raw = joinKept(first.raw, f.raw);
+    if (raw) first.raw = raw;
+    moved.set(f.id, first.id);
     delete t.families[f.id];
   }
   for (const table of ['docs', 'stories', 'questions'] as const) {
@@ -252,6 +267,9 @@ export function mergePeople(t: Tree, from: ID, into: ID): void {
   delete t.narratives[from];
   delete t.people[from];
   if (t.meta.tree.rootId === from) t.meta.tree.rootId = into;
+  for (const row of [...Object.values(t.people), ...Object.values(t.families)]) {
+    if (row.raw?.some((l) => moved.has(linkIn(l) ?? ''))) row.raw = relink(row.raw, (x) => moved.get(x) ?? x);
+  }
 }
 
 /** Would making `parentId` a parent of `childId` put someone among their own ancestors? */

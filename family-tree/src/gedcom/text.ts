@@ -131,9 +131,27 @@ export const child = (n: GedNode, tag: string): GedNode | undefined => n.childre
 export const all = (n: GedNode, tag: string): GedNode[] => n.children.filter((c) => c.tag === tag);
 export const textOf = (n: GedNode | undefined, tag: string): string => plain((n && child(n, tag)?.value) ?? '');
 
-/** Writes a node back out as GEDCOM lines, for data this app keeps but doesn't show. */
-export function toLines(n: GedNode, level: number): string[] {
-  const [head, ...more] = n.value.split('\n');
-  const first = `${level} ${n.xref ? `@${n.xref}@ ` : ''}${n.tag}${head ? ` ${head}` : ''}`;
-  return [first, ...more.map((m) => `${level + 1} CONT${m ? ` ${m}` : ''}`), ...n.children.flatMap((c) => toLines(c, level + 1))];
+/** Characters of text on one line. The limit is 255 with the level, the tag and the line end. */
+const WIDTH = 180;
+
+/** One value as GEDCOM lines: CONT starts a new line of text, CONC carries on a long one. */
+export function writeLines(level: number, tag: string, value = ''): string[] {
+  const out: string[] = [];
+  value.split('\n').forEach((part, i) => {
+    const chars = [...part];
+    let head = i === 0 ? `${level} ${tag}` : `${level + 1} CONT`;
+    do {
+      let take = WIDTH;
+      // Many programs trim spaces at line ends, so a split must fall inside a word, and never inside "@@".
+      while (take > 100 && chars.length > take && (chars[take - 1] === ' ' || chars[take] === ' ' || chars[take - 1] === '@' || chars[take] === '@')) take--;
+      const piece = chars.splice(0, take).join('');
+      out.push(piece ? `${head} ${piece}` : head);
+      head = `${level + 1} CONC`;
+    } while (chars.length);
+  });
+  return out;
 }
+
+/** Writes a node back out as GEDCOM lines, for data this app keeps but doesn't show. */
+export const toLines = (n: GedNode, level: number): string[] =>
+  [...writeLines(level, n.tag, n.value), ...n.children.flatMap((c) => toLines(c, level + 1))];

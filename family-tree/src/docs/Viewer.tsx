@@ -34,8 +34,10 @@ export function Viewer({ doc }: { doc: Doc }) {
   const pages = useMemo(() => pagesOf(doc), [doc]);
   const [at, setAt] = useState(0);
   const now = pages[Math.min(at, pages.length - 1)];
+  // An imported source can bring its text without a scan.
+  const words = now ?? (tree.texts[textId(doc.id, 0, 1)] && { file: 0, page: 1 });
   const facts = openFindings(doc).length;
-  const [tab, setTab] = useState<Tab>(doc.files.length ? 'text' : 'about');
+  const [tab, setTab] = useState<Tab>(words ? 'text' : 'about');
   const edit = canEdit();
   const file = now && doc.files[now.file];
   const isPicture = !!file?.type.startsWith('image/');
@@ -43,7 +45,7 @@ export function Viewer({ doc }: { doc: Doc }) {
     if (at >= pages.length) setAt(Math.max(0, pages.length - 1));
   }, [at, pages.length]);
 
-  const tabs: [Tab, string, number][] = [...(doc.files.length ? [['text', 'Text', 0] as [Tab, string, number]] : []), ['facts', 'Facts found', facts], ['about', 'Details', 0]];
+  const tabs: [Tab, string, number][] = [...(words ? [['text', 'Text', 0] as [Tab, string, number]] : []), ['facts', 'Facts found', facts], ['about', 'Details', 0]];
   const portrait = (p: ID) => save('set a portrait', `This is now ${firstName(tree.people[p])}'s picture.`, (t) => void (t.people[p].portrait = doc.id));
   return (
     <section className="view viewer" aria-label={doc.title}>
@@ -72,7 +74,7 @@ export function Viewer({ doc }: { doc: Doc }) {
             {tabs.map(([t, label, n]) => <button key={t} type="button" role="tab" id={`doc-tab-${t}`} aria-selected={t === tab} aria-controls="doc-body" onClick={() => setTab(t)}>{label}{n > 0 && <small>{n}</small>}</button>)}
           </div>
           <div role="tabpanel" id="doc-body" aria-labelledby={`doc-tab-${tab}`} className="viewer-text">
-            {tab === 'text' && now && <TextTab key={`${now.file}.${now.page}`} doc={doc} file={now.file} page={now.page} pages={pages} onFacts={() => setTab('facts')} />}
+            {tab === 'text' && words && <TextTab key={`${words.file}.${words.page}`} doc={doc} file={words.file} page={words.page} pages={pages} onFacts={() => setTab('facts')} />}
             {tab === 'facts' && <FactsTab doc={doc} />}
             {tab === 'about' && <AboutTab doc={doc} />}
           </div>
@@ -136,7 +138,7 @@ function TextTab({ doc, file, page, pages, onFacts }: { doc: Doc; file: number; 
   }
   const shown = kept.english ? view : 'original';
   const facts = openFindings(doc).length;
-  const say = { claude: 'Read by Claude', ocr: 'Read by text recognition', pdf: 'Taken from the PDF', you: 'Typed by the family' }[kept.by];
+  const say = { claude: 'Read by Claude', ocr: 'Read by text recognition', pdf: 'Taken from the PDF', you: 'Typed by the family', import: 'From the file you imported' }[kept.by];
   return (
     <div className="transcript">
       {trouble}
@@ -145,12 +147,12 @@ function TextTab({ doc, file, page, pages, onFacts }: { doc: Doc; file: number; 
       {kept.english && <Segmented label="Show" value={view} onChange={setView} options={[{ value: 'english', label: 'English' }, { value: 'original', label: 'Original' }, { value: 'both', label: 'Both' }]} />}
       {shown !== 'original' && <Words text={kept.english!} title={shown === 'both' ? 'English' : undefined} />}
       {shown !== 'english' && <Words text={kept.original} title={shown === 'both' ? 'Original' : undefined} lang />}
-      <p className="quiet">{/\[(\?|illegible)\]/.test(kept.original) ? 'Marked words are uncertain or unreadable. ' : ''}Check names and dates against the scan before relying on them.</p>
+      <p className="quiet">{/\[(\?|illegible)\]/.test(kept.original) ? 'Marked words are uncertain or unreadable. ' : ''}{doc.files.length > 0 && 'Check names and dates against the scan before relying on them.'}</p>
       {facts > 0 && <Button kind="solid" icon={ArrowRight} onClick={onFacts}>Check {plural(facts, 'fact')} found here</Button>}
       <div className="row">
         <Button icon={Copy} onClick={() => void copyText([shown !== 'original' && kept.english, shown !== 'english' && kept.original].filter(Boolean).join('\n\n')).then((ok) => toast(ok ? 'Copied.' : "This page isn't allowed to copy. Select the text instead.", { bad: !ok }))}>Copy</Button>
         {edit && <Button icon={Pencil} onClick={type}>Correct it</Button>}
-        {edit && claude && !mine && (kept.by === 'claude'
+        {edit && claude && !mine && (kept.by === 'claude' && doc.files.length > 0
           ? <Button kind="plain" icon={ScanText} onClick={() => void readPages(claude, doc.id, [{ file, page }])}>Read it again</Button>
           : <Button kind="plain" icon={Languages} onClick={() => void workOnText(claude, doc.id, file, page, kept.original)}>Translate and find facts</Button>)}
       </div>

@@ -1,11 +1,13 @@
 import { parseDate } from '../model/dates';
-import { guessDocKind } from '../model/events';
+import { DOC_KINDS, EVENTS, guessDocKind } from '../model/events';
+import { linkTo } from '../model/kept';
 import { fold, parseName } from '../model/names';
 import {
-  emptyTree, newId, nowIso,
-  type ChildKind, type Citation, type Doc, type EventType, type Family, type ID, type LifeEvent, type NameKind,
+  emptyTree, newId, nowIso, textId,
+  type ChildKind, type Citation, type Doc, type DocKind, type EventType, type Family, type ID, type LifeEvent, type NameKind,
   type Note, type Person, type PersonName, type Sex, type Tree,
 } from '../model/types';
+import { TRANSLATION } from './export';
 import { all, child, decodeGedcom, parseLines, plain, pointer, textOf, toLines, type GedNode } from './text';
 
 export interface ImportReport {
@@ -44,9 +46,14 @@ const EVENT_WORDS: [RegExp, EventType][] = [
 const NAME_KINDS: [RegExp, NameKind][] = [
   [/birth|maiden/i, 'birth'], [/marr/i, 'married'], [/immig/i, 'immigrant'], [/relig/i, 'religious'], [/aka|also|nick|alias/i, 'aka'],
 ];
+/** The roles GEDCOM 7 has codes for. */
+const ROLES: Record<string, string> = {
+  CHIL: 'Child', CLERGY: 'Clergy', FATH: 'Father', FRIEND: 'Friend', GODP: 'Godparent', HUSB: 'Husband', MOTH: 'Mother',
+  MULTIPLE: 'Twin or multiple', NGHBR: 'Neighbor', OFFICIATOR: 'Officiant', PARENT: 'Parent', SPOU: 'Spouse', WIFE: 'Wife', WITN: 'Witness',
+};
 const TEMPLE = new Set(['BAPL', 'CONL', 'ENDL', 'INIL', 'SLGC', 'SLGS']);
 /** Read elsewhere or meaningless outside the program that wrote it. */
-const SKIP = new Set(['CHAN', 'CREA', 'FAMC', 'FAMS', 'HUSB', 'WIFE', 'CHIL', 'SEX', 'NAME', 'SOUR', 'NOTE', 'SNOTE', 'OBJE', '_LIVING', 'LIVING', '_UNSURE', '_PHOTO', '_MARNM', '_AKA', 'ALIA']);
+const SKIP = new Set(['CHAN', 'CREA', 'FAMC', 'FAMS', 'HUSB', 'WIFE', 'CHIL', 'SEX', 'NAME', 'SOUR', 'NOTE', 'SNOTE', 'OBJE', '_LIVING', 'LIVING', '_UNSURE', '_PHOTO', '_MARNM', '_AKA']);
 const REF_TAGS = new Set(['_FSFTID', '_FSID', '_FID', 'EXID', 'UID', '_UID', 'AFN', 'REFN', 'RIN']);
 
 const kindOf = (value: string): ChildKind | undefined => {
@@ -61,6 +68,13 @@ const baseName = (path: string): string => {
   } catch {
     return name;
   }
+};
+const AGE_UNITS: Record<string, string> = { y: 'year', m: 'month', w: 'week', d: 'day' };
+/** "43y 2m" as "43 years, 2 months". */
+const ageInWords = (age: string): string => {
+  const parts = [...age.matchAll(/(\d+)\s*([ymwd])\b/gi)].map(([, n, u]) => `${+n} ${AGE_UNITS[u.toLowerCase()]}${+n === 1 ? '' : 's'}`);
+  const less = age.trim()[0] === '<' ? 'under ' : age.trim()[0] === '>' ? 'over ' : '';
+  return parts.length ? less + parts.join(', ') : /^\d+$/.test(age.trim()) ? `${+age} years` : age.toLowerCase();
 };
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const IMAGE = /\.(jpe?g|png|gif|webp|tiff?|bmp|heic)$/i;
@@ -121,6 +135,7 @@ class Importer {
     const notes: string[] = [];
     if (c.ssn) notes.push(`${count(c.ssn, 'Social Security number')} left out on purpose. ${c.ssn === 1 ? 'It stays' : 'They stay'} in your original file.`);
     if (c.temple) notes.push(`${count(c.temple, 'temple ordinance')} kept for export but not shown.`);
+    if (c.kept) notes.push(`${count(c.kept, 'detail')} this app has no place for ${c.kept === 1 ? 'is' : 'are'} kept, and will be in any GEDCOM file you export.`);
     if (c.dangling) notes.push(`${count(c.dangling, 'link')} pointed to records that aren't in the file, so ${c.dangling === 1 ? 'it was' : 'they were'} skipped.`);
     if (this.broken) notes.push(`${count(this.broken, 'line')} had no GEDCOM tag. Their text was joined to the line above.`);
     return {
@@ -219,7 +234,7 @@ class Importer {
   }
 
   private media(o: GedNode, xref: string | undefined): ID | undefined {
-    const k = xref ?? o.xref ?? `file:${fold(plain(child(o, 'FILE')?.value ?? ''))}`;
+    const k = xref ?? o.xref ?? mediaKey(o);
     if (k === 'file:') return undefined;
     const known = this.mediaDocs.get(k);
     if (known) return known;
@@ -247,9 +262,36 @@ class Importer {
     return id;
   }
 
-  private keep(n: GedNode, into: { raw?: string[] }) {
-    (into.raw ??= []).push(...toLines(n, 1));
-    this.counts.kept++;
+  private keep(n: GedNode, into: { raw?: string[] }): boolean {
+    const whole = this.settle(n);
+    if (whole) (into.raw ??= []).push(...toLines(whole, 1));
+    return !!whole;
+  }
+
+  /**
+   * A copy of a node that still makes sense outside its file. Links to people, families and sources
+   * follow them. Any other record it points to is written out in its place.
+   */
+  private settle(n: GedNode, depth = 0): GedNode | undefined {
+    const ref = pointer(n.value);
+    let { value, children } = n;
+    if (ref) {
+      const id = this.ids.get(ref), r = this.records.get(ref);
+      value = id ? linkTo(id) : r?.tag === 'OBJE' ? '' : (r && (child(r, 'NAME') ?? child(r, 'TITL') ?? r).value) ?? '';
+      if (r?.tag === 'OBJE' && depth < 4) children = [...r.children.filter((c) => c.tag !== 'CHAN'), ...children];
+      else if (!value) return undefined;
+    }
+    return { level: n.level, tag: n.tag, value, children: children.map((c) => this.settle(c, depth + 1)).filter((c): c is GedNode => !!c) };
+  }
+
+  /** Godparents, witnesses and others named beside someone, as "Godfather: Josef Lind". */
+  private beside(n: GedNode): string[] {
+    return ['ASSO', '_SHAR'].flatMap((t) => all(n, t)).map((x) => {
+      const r = this.records.get(pointer(x.value) ?? '');
+      const who = (r ? textOf(r, 'NAME') : textOf(x, 'PHRASE') || (pointer(x.value) ? '' : plain(x.value))).replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+      const role = textOf(x, 'RELA') || textOf(x, 'ROLE') || 'With';
+      return who && `${ROLES[role.toUpperCase()] ?? role[0].toUpperCase() + role.slice(1).toLowerCase()}: ${who}`;
+    }).filter(Boolean);
   }
 
   private event(n: GedNode, type: EventType, label: string | undefined, personId?: ID): LifeEvent {
@@ -264,7 +306,7 @@ class Importer {
         e.type = match[1];
         if (fold(name) !== fold(match[1])) value = value && value !== name ? `${name}: ${value}` : name;
       } else {
-        e.label = name;
+        if (name !== 'Event') e.label = name;
         if (value === name) value = '';
       }
     }
@@ -277,13 +319,19 @@ class Importer {
     if (placeId) e.placeId = placeId;
     const details = [
       value,
-      label === undefined && custom && type !== 'marriage' ? custom : '',
+      // "TYPE Marriage" on a marriage says nothing. "TYPE Civil" does.
+      label === undefined && ![type, EVENTS[type].label, 'married'].some((x) => fold(x) === fold(custom)) ? custom : '',
       textOf(n, 'CAUS'),
       addr ? [plain(addr.value).replace(/\n/g, ', '), textOf(addr, 'ADR1')].filter(Boolean).join(', ') : '',
       textOf(n, 'AGNC'),
     ].filter(Boolean);
     if (details.length) e.detail = [...new Set(details)].join('; ');
-    const note = this.notesOf(n).map((x) => x.text).join('\n\n');
+    const ages = [['Age given', n], ["Husband's age", child(n, 'HUSB')], ["Wife's age", child(n, 'WIFE')]] as const;
+    const extra = [
+      ...ages.map(([say, x]) => [say, ageInWords(textOf(x, 'AGE'))]), ['Religion', textOf(n, 'RELI')],
+    ].filter(([, v]) => v).map(([say, v]) => `${say}: ${v}`);
+    const beside = [...extra, ...this.beside(n)].join('\n');
+    const note = [beside, ...this.notesOf(n).map((x) => x.text).filter((x) => x !== beside)].filter(Boolean).join('\n\n');
     if (note) e.note = note;
     if (child(n, '_UNSURE')) e.unsure = true;
     const cites = this.citations(n, personId);
@@ -305,11 +353,16 @@ class Importer {
     const repository = [repoName, call].filter(Boolean).join(', ');
     const publication = textOf(r, 'PUBL');
     const author = textOf(r, 'AUTH');
-    const note = [textOf(r, 'TEXT'), ...this.notesOf(r).map((n) => n.text)].filter(Boolean).join('\n\n');
+    const note = this.notesOf(r).map((n) => n.text).join('\n\n');
+    const covers = child(child(r, 'DATA') ?? r, 'EVEN');
+    const date = parseDate(textOf(covers, 'DATE'));
+    const placeId = this.place(covers && child(covers, 'PLAC'));
+    const kind = textOf(r, '_KIND');
     const url = [textOf(r, '_LINK'), textOf(r, 'WWW'), publication, title].find((s) => /https?:\/\/\S+/i.test(s))?.match(/https?:\/\/[^\s;]+/i)?.[0];
     const doc: Partial<Doc> & { title: string } = {
       id: this.ids.get(r.xref!), title: title.replace(/\n/g, ' '),
       ...(author && { author }), ...(publication && { publication }), ...(repository && { repository }), ...(note && { note }), ...(url && { url }),
+      ...(kind in DOC_KINDS && { kind: kind as DocKind }), ...(date && { date }), ...(placeId && { placeId }),
     };
     const missing: string[] = [];
     for (const o of all(r, 'OBJE')) {
@@ -321,13 +374,22 @@ class Importer {
       if (files.url && !doc.url) doc.url = files.url;
       // The scan belongs to this source, so it doesn't need a second entry of its own.
       if (ref) this.mediaDocs.set(ref, doc.id!);
+      else this.mediaDocs.set(mediaKey(record), doc.id!);
     }
     if (missing.length) doc.missing = missing;
     this.addDoc(doc);
+    const [original, english] = textOf(r, 'TEXT').split(new RegExp(`(?:^|\\n\\n)${TRANSLATION}\\n`));
+    if (original || english) {
+      const id = textId(doc.id!, 0, 1);
+      this.tree.texts[id] = { id, docId: doc.id!, file: 0, page: 1, original, ...(english && { english }), by: 'import', at: this.at };
+    }
     const kept = this.tree.docs[doc.id!];
     this.refs(r, kept);
     for (const n of r.children) {
-      if (!['TITL', 'ABBR', 'AUTH', 'PUBL', 'REPO', 'TEXT', 'NOTE', 'SNOTE', 'OBJE', 'CHAN', 'CREA', '_LINK', 'WWW'].includes(n.tag) && !REF_TAGS.has(n.tag)) this.keep(n, kept);
+      if (['TITL', 'ABBR', 'AUTH', 'PUBL', 'REPO', 'TEXT', 'NOTE', 'SNOTE', 'OBJE', 'CHAN', 'CREA', '_LINK', 'WWW', '_KIND'].includes(n.tag) || REF_TAGS.has(n.tag)) continue;
+      // The dates and place a source covers are read above. Whatever else is said about its data is kept whole.
+      if (n.tag === 'DATA' && n.children.every((c) => c.tag === 'EVEN') && n.children.length === 1) continue;
+      if (this.keep(n, kept)) this.counts.kept++;
     }
   }
 
@@ -374,7 +436,7 @@ class Importer {
     const names = all(r, 'NAME').map((n) => this.name(n, id)).filter((n): n is PersonName => !!n);
     const main = names[0];
     for (const holder of [r, ...all(r, 'NAME')]) {
-      for (const n of [...all(holder, '_MARNM'), ...all(holder, '_AKA')]) {
+      for (const n of [...all(holder, '_MARNM'), ...all(holder, '_AKA'), ...all(holder, 'ALIA').filter((x) => !pointer(x.value))]) {
         const value = plain(n.value);
         if (!value) continue;
         const kind: NameKind = n.tag === '_MARNM' ? 'married' : 'aka';
@@ -392,21 +454,22 @@ class Importer {
       if (n.tag in PERSON_TAGS) p.events.push(this.event(n, PERSON_TAGS[n.tag], undefined, id));
       else if (n.tag in PERSON_LABELS) p.events.push(this.event(n, 'other', PERSON_LABELS[n.tag], id));
       else if (n.tag === 'SSN') this.counts.ssn++;
-      else if (TEMPLE.has(n.tag)) {
-        this.keep(n, p);
-        this.counts.kept--;
-        this.counts.temple++;
-      } else if (!SKIP.has(n.tag) && !REF_TAGS.has(n.tag)) this.keep(n, p);
+      else if (TEMPLE.has(n.tag)) this.counts.temple += +this.keep(n, p);
+      // As text it's another name. As a link it says two records may be the same person.
+      else if (n.tag === 'ALIA' && !pointer(n.value)) continue;
+      else if (!SKIP.has(n.tag) && !REF_TAGS.has(n.tag)) this.counts.kept += +this.keep(n, p);
     }
-    const notes = this.notesOf(r);
+    const beside = this.beside(r).map((text): Note => ({ id: newId('n'), text, at: this.at }));
+    const notes = [...new Map([...this.notesOf(r), ...beside].map((n) => [n.text, n])).values()];
     if (notes.length) p.notes = notes;
-    const cites = this.citations(r, id);
+    // A source without a page or a quote only says that the document is about them, which it now does.
+    const cites = this.citations(r, id).filter((c) => c.page || c.quote || c.quality !== undefined);
     if (cites.length) p.cites = cites;
     for (const o of all(r, 'OBJE')) {
       const docId = this.attach(o, id);
       if (!docId) continue;
       const doc = this.tree.docs[docId];
-      if (doc.kind === 'photo' && (!p.portrait || /^y/i.test(textOf(o, '_PRIM')))) p.portrait = docId;
+      if (/^y/i.test(textOf(o, '_PRIM')) ? doc.kind === 'photo' || IMAGE.test(doc.missing?.[0] ?? '') : doc.kind === 'photo' && !p.portrait) p.portrait = docId;
     }
     const photo = child(r, '_PHOTO');
     const docId = photo && this.attach(photo, id);
@@ -440,11 +503,8 @@ class Importer {
     for (const n of r.children) {
       if (n.tag in FAMILY_TAGS) f.events.push(this.event(n, FAMILY_TAGS[n.tag], undefined));
       else if (n.tag in FAMILY_LABELS) f.events.push(this.event(n, 'other', FAMILY_LABELS[n.tag]));
-      else if (TEMPLE.has(n.tag)) {
-        this.keep(n, f);
-        this.counts.kept--;
-        this.counts.temple++;
-      } else if (!SKIP.has(n.tag) && !REF_TAGS.has(n.tag) && n.tag !== 'NCHI') this.keep(n, f);
+      else if (TEMPLE.has(n.tag)) this.counts.temple += +this.keep(n, f);
+      else if (!SKIP.has(n.tag) && !REF_TAGS.has(n.tag) && n.tag !== 'NCHI') this.counts.kept += +this.keep(n, f);
     }
     for (const e of f.events) for (const c of e.cites ?? []) {
       const doc = this.tree.docs[c.docId];
@@ -471,6 +531,8 @@ class Importer {
       const doubted = all(n, '_UNSURE').map((u) => this.ids.get(pointer(u.value) ?? '')).filter((x): x is ID => !!x && f.partners.includes(x));
       if (doubted.length) link.unsure = doubted;
       else if (/challenged|disproven/i.test(textOf(n, 'STAT'))) link.unsure = [...f.partners];
+      const cites = this.citations(n, id);
+      if (cites.length) link.cites = cites;
     }
     for (const n of all(r, 'FAMS')) {
       const f = this.tree.families[this.ids.get(pointer(n.value) ?? '') ?? ''];
@@ -479,6 +541,8 @@ class Importer {
   }
 }
 
+/** A picture written inside another record is known by its file. */
+const mediaKey = (o: GedNode): string => `file:${fold(plain(child(o, 'FILE')?.value ?? ''))}`;
 const count = (n: number, noun: string): string => `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
 
 /** Some programs write notes as HTML. Only the words are kept. */
