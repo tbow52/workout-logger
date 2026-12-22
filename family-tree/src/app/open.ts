@@ -44,6 +44,7 @@ export const isSample = (): boolean => store().backend.kind === 'memory';
 
 /** False when it couldn't be opened, which it then says itself. */
 export async function openSample(): Promise<boolean> {
+  toast('Opening the sample family…');
   try {
     const { sampleFamily } = await import('../sample/family');
     const { tree, files } = await sampleFamily();

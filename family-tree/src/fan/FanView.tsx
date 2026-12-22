@@ -1,17 +1,17 @@
 import { select } from 'd3-selection';
 import 'd3-transition';
 import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
-import { ArrowLeft, ImageDown, List, Maximize, Minus, Plus, SlidersHorizontal, SunMedium, X } from 'lucide-react';
+import { ArrowLeft, ImageDown, List, Maximize, Minus, Plus, SlidersHorizontal, SunMedium } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { go, useRoute } from '../app/route';
 import { openSheet, toast, usePhone, usePref } from '../app/ui';
 import { saveFile } from '../files/save';
-import { indexOf, lifespan, livingState, parentsOf, placeName, birthLike, relationLabel } from '../model/kinship';
+import { indexOf, lifespan, placeName, birthLike, relationLabel } from '../model/kinship';
 import { displayName, firstName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useStoreInstance, useTree } from '../store/store';
 import { calm, INK, lineFill, useDark } from '../theme';
-import { Avatar, Button, canEdit, IconButton, openPerson, plural, portraitKey, Segmented } from '../ui/kit';
+import { Button, canEdit, IconButton, openPerson, plural, portraitKey, Segmented } from '../ui/kit';
 import { drawFan, forgetWidths, type Scene } from './draw';
 import { AncestorList } from './AncestorList';
 import { anglesOf, boundsOf, buildFan, findSlot, fitFan, knownDepth, MAX_GENERATIONS, placeAt, type Fan, type Shape } from './layout';
@@ -317,7 +317,6 @@ function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; pref
         </div>
       </div>
       <Legend fan={fan} onPick={lineBox} hidden={!!picked} />
-      {picked && <Peek id={picked} center={center} />}
     </>
   );
 }
@@ -326,14 +325,14 @@ const describe = (tree: Tree, id: ID | undefined, as: string | undefined, child:
   id ? [displayName(tree.people[id]), relationLabel(tree, id), lifespan(tree.people[id])].filter(Boolean).join(', ')
     : `${displayName(tree.people[child!])}'s ${as}, not known yet`;
 
-function Tip({ x, y, w, h, children }: { x: number; y: number; w: number; h: number; children: React.ReactNode }) {
+export function Tip({ x, y, w, h, children }: { x: number; y: number; w: number; h: number; children: React.ReactNode }) {
   const style: React.CSSProperties = {
     ...(x > w - 270 ? { right: w - x + 14 } : { left: x + 16 }), ...(y > h - 130 ? { bottom: h - y + 10 } : { top: y + 16 }),
   };
   return <div className="tip" style={style}>{children}</div>;
 }
 
-function PersonTip({ id, unsure, child }: { id: ID; unsure?: boolean; child?: ID }) {
+export function PersonTip({ id, unsure, child }: { id: ID; unsure?: boolean; child?: ID }) {
   const tree = useTree();
   const p = tree.people[id];
   const from = placeName(tree, birthLike(p)?.placeId);
@@ -352,28 +351,6 @@ function PersonTip({ id, unsure, child }: { id: ID; unsure?: boolean; child?: ID
 function AddTip({ as, child }: { as: 'father' | 'mother'; child: ID }) {
   const tree = useTree();
   return <><b>{displayName(tree.people[child])}'s {as}</b><span className="quiet">{canEdit() ? 'Not known yet. Click to add.' : 'Not known yet.'}</span></>;
-}
-
-/** On a phone, a short card for the person just tapped, so the chart stays in view. */
-function Peek({ id, center }: { id: ID; center: ID }) {
-  const tree = useTree();
-  const p = tree.people[id];
-  const facts = [relationLabel(tree, id), lifespan(p) || (livingState(p) === 'yes' ? 'living' : '')].filter(Boolean).join(' · ');
-  return (
-    <div className="peek">
-      <button type="button" className="peek-who" onClick={() => openPerson(id)}>
-        <Avatar id={id} size={48} />
-        <span><b>{displayName(p)}</b><span className="quiet">{facts}</span></span>
-      </button>
-      <IconButton label="Close" icon={X} onClick={() => go({ person: undefined })} />
-      <div className="row">
-        <Button kind="solid" onClick={() => openPerson(id)}>Open profile</Button>
-        {id !== center && (parentsOf(tree, id).father || parentsOf(tree, id).mother) && (
-          <Button onClick={() => go({ center: id === tree.meta.tree.rootId ? undefined : id })}>Center here</Button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 const LINE_OF = ["Father's father", "Father's mother", "Mother's father", "Mother's mother"];

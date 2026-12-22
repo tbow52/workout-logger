@@ -9,7 +9,7 @@
  *   cd - && node scripts/build-places.mjs /tmp/places/geonamescache/data /tmp/places/package
  *
  * Place data comes from GeoNames (geonames.org), CC BY 4.0. US post office towns come from the
- * `zipcodes` package (BSD). County, state and land shapes are US Census and Natural Earth, public domain.
+ * `zipcodes` package (BSD). The outlines on the map are made by build-shapes.mjs.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -136,18 +136,3 @@ const countryRows = countries.map((c) => {
   return at && [c.iso, c.name, n2(at[1]), n2(at[0])].join('\t');
 }).filter(Boolean);
 writeFileSync(`${OUT}countries.txt`, `${countryRows.join('\n')}\n`);
-
-// --- Map shapes, quantized for size ---------------------------------------------------------------
-const shrink = (topo, keep) => {
-  const objects = Object.fromEntries(keep.map((k) => [k, {
-    ...topo.objects[k],
-    geometries: topo.objects[k].geometries.map(({ type, arcs, id, properties }) => ({
-      type, arcs, ...(id !== undefined && { id }), ...(properties?.name && { properties: { name: properties.name } }),
-    })),
-  }]));
-  return { ...topo, objects };
-};
-writeFileSync(`${OUT}world-110m.json`, JSON.stringify(shrink(json(require.resolve('world-atlas/countries-110m.json')), ['countries', 'land'])));
-writeFileSync(`${OUT}world-50m.json`, JSON.stringify(shrink(world, ['countries', 'land'])));
-writeFileSync(`${OUT}us-states.json`, JSON.stringify(shrink(json(require.resolve('us-atlas/states-10m.json')), ['states'])));
-writeFileSync(`${OUT}us-counties.json`, JSON.stringify(shrink(countiesTopo, ['counties'])));

@@ -310,7 +310,8 @@ export function familyTree(): Tree {
         const y = crossing!;
         add(p.person, 'immigration', p.n === 57 || p.n === 56 ? date('1869') : date(`${y}`), l.young[0], { detail: { 0: 'By way of Liverpool and New York', 1: 'By way of Boston', 2: 'By train', 3: 'Nine weeks from Skien, by way of Quebec' }[p.side!] });
       }
-      if (work) add(p.person, 'occupation', p.born + 30 < 1650 ? undefined : date(`about ${Math.round((p.born + 32) / 5) * 5}`), l && p.gen <= l.moved ? l.young[0] : me.at, { detail: work });
+      const settled = movedTo ?? (l && p.gen === l.moved ? crossing : undefined);
+      if (work) add(p.person, 'occupation', p.born + 30 < 1650 ? undefined : date(`about ${Math.max(Math.round((p.born + 32) / 5) * 5, settled ? settled + 2 : 0)}`), l && p.gen <= l.moved ? l.young[0] : me.at, { detail: work });
       if (l && p.gen <= l.moved && p.gen >= 2) {
         for (const y of [1880, 1900, 1920, 1940]) if (y > p.born + 21 && y < Math.min(p.born + 62, died?.a?.y ?? 9999) && (p.gen < l.moved || y > crossing!)) add(p.person, 'residence', date(`${y}`), p.gen < l.moved ? me.at : l.young[0]);
       }
@@ -437,11 +438,14 @@ const EVAN = {
 export async function sampleFamily(): Promise<{ tree: Tree; files: Record<string, Blob> }> {
   const tree = familyTree();
   const files: Record<string, Blob> = {};
-  await Promise.all(([['docjean', JEAN], ['docmanuel', MANUEL], ['docgunhild', GUNHILD], ['docevan', EVAN]] as [ID, Page][]).map(async ([id, page], i) => {
+  const pages: [ID, Page][] = [['docjean', JEAN], ['docmanuel', MANUEL], ['docgunhild', GUNHILD], ['docevan', EVAN]];
+  for (const [i, [id, page]] of pages.entries()) {
     const { scan, thumb } = await drawPage(page, 40 + i);
     files[`${id}scan`] = scan;
     files[`${id}thumb`] = thumb;
     tree.docs[id].files = [{ key: `${id}scan`, thumb: `${id}thumb`, name: `${id.slice(3)}.jpg`, type: 'image/jpeg', size: scan.size, w: page.w, h: page.h }];
-  }));
+    // A pause between pages keeps the screen responsive on a slow phone.
+    await new Promise((ok) => setTimeout(ok));
+  }
   return { tree, files };
 }

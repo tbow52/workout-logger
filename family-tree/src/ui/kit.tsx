@@ -2,7 +2,7 @@ import { X } from 'lucide-react';
 import {
   useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type MouseEvent, type ReactNode,
 } from 'react';
-import { go, route } from '../app/route';
+import { go, route, type Route } from '../app/route';
 import { indexOf } from '../model/kinship';
 import { displayName, initials } from '../model/names';
 import type { ID, Tree } from '../model/types';
@@ -181,9 +181,9 @@ export const LineDot = ({ id }: { id: ID }) => (
   <i className="dot" style={{ background: lineFill(indexOf(useTree()).lineOf.get(id)) }} />
 );
 
-export const openPerson = (id: ID): void => {
+export const openPerson = (id: ID, tab?: Route['tab']): void => {
   // The chart and the map stay in view beside a profile. Lists make way for it on a phone.
-  go({ person: id, peek: undefined, doc: undefined });
+  go({ person: id, peek: undefined, doc: undefined, tab });
 };
 
 export function PersonLink({ id, children, className = '' }: { id: ID; children?: ReactNode; className?: string }) {

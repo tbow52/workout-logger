@@ -31,11 +31,14 @@ export interface Index {
   storiesOf: Map<ID, Story[]>;
   /** The grandparent line (0 to 3) each relative belongs to, seen from the root. */
   lineOf: Map<ID, Line>;
+  /** Relations to the root, kept once worked out. */
+  relations: Map<ID, string>;
 }
 
 /**
  * Colours follow the four grandparents: 0 father's father, 1 father's mother, 2 mother's father,
- * 3 mother's mother. 'f' and 'm' are the parents and their other children's side, where two lines meet.
+ * 3 mother's mother. 'f' and 'm' are each parent with their brothers and sisters, where two lines
+ * meet. 'self' is the starting person and everyone else who descends from both parents.
  */
 export type Line = 0 | 1 | 2 | 3 | 'f' | 'm' | 'self';
 
@@ -72,7 +75,7 @@ export function indexOf(tree: Tree): Index {
   }
   const storiesOf = new Map<ID, Story[]>();
   for (const s of Object.values(tree.stories)) for (const p of new Set(s.people)) push(storiesOf, p, s);
-  const index: Index = { parentFamilies, partnerFamilies, docsOf, storiesOf, lineOf: new Map() };
+  const index: Index = { parentFamilies, partnerFamilies, docsOf, storiesOf, lineOf: new Map(), relations: new Map() };
   cached = { tree, index };
   index.lineOf = findLines(tree, index);
   return index;
@@ -279,8 +282,7 @@ function findLines(tree: Tree, index: Index): Map<ID, Line> {
     climb(up.mother?.id, (base + 1) as Line);
   }
   // Aunts, uncles and cousins take the line they descend from, partners the line they married into.
-  const direct = [...line.keys()].filter((x) => x !== root);
-  const queue = [...direct];
+  const queue = [...line.keys()];
   for (let i = 0; i < queue.length; i++) {
     for (const fid of index.partnerFamilies.get(queue[i]) ?? []) {
       const f = tree.families[fid];
@@ -295,15 +297,16 @@ function findLines(tree: Tree, index: Index): Map<ID, Line> {
     }
   }
   for (const [x, l] of [...line]) {
-    if (x === root) continue;
+    if (l === 'self') continue;
     for (const p of partnersOf(tree, x)) if (!line.has(p.id)) line.set(p.id, l);
   }
   return line;
 }
 
 function joinLines(lines: Set<Line>): Line {
-  if (lines.has(0) || lines.has(1) || lines.has('f')) return 'f';
-  return 'm';
+  const father = lines.has(0) || lines.has(1) || lines.has('f');
+  const mother = lines.has(2) || lines.has(3) || lines.has('m');
+  return lines.has('self') || (father && mother) ? 'self' : father ? 'f' : 'm';
 }
 
 const ordinal = (n: number): string => {
@@ -381,9 +384,14 @@ function bloodRelation(tree: Tree, fromId: ID, toId: ID): string | undefined {
 export function relationLabel(tree: Tree, toId: ID): string {
   const root = tree.meta.tree.rootId;
   if (!root) return '';
-  const r = relationship(tree, root, toId);
-  if (!r) return 'not linked to you yet';
-  return r === 'you' || r.startsWith('your ') ? r : `your ${r}`;
+  const { relations } = indexOf(tree);
+  let label = relations.get(toId);
+  if (label === undefined) {
+    const r = relationship(tree, root, toId);
+    label = !r ? 'not linked to you yet' : r === 'you' || r.startsWith('your ') ? r : `your ${r}`;
+    relations.set(toId, label);
+  }
+  return label;
 }
 
 export type Proof = 'sourced' | 'unsure' | 'none';

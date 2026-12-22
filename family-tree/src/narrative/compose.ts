@@ -5,6 +5,7 @@ import {
   placeName, relationship, siblingsOf, type PlacedEvent,
 } from '../model/kinship';
 import { birthName, displayName, firstName, fullName } from '../model/names';
+import { asA, lowerFirst } from '../model/phrases';
 import type { EventType, ID, LifeEvent, Tree } from '../model/types';
 
 /**
@@ -99,9 +100,9 @@ export function composeLife(tree: Tree, id: ID): string[] {
       continue;
     }
     const what = e.detail?.trim();
-    const also = what ? ` (${lower(what)})` : '';
+    const also = what ? ` (${lowerFirst(what)})` : '';
     const line: Partial<Record<EventType, string>> = {
-      occupation: what && `${name} worked as ${/^(a|an|the) /i.test(what) ? what : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${lower(what)}`}${spot}.`,
+      occupation: what && `${name} worked as ${asA(what)}${spot}.`,
       education: `${name} went to school${what ? ` at ${what}` : ''}${spot}.`,
       graduation: `${name} graduated${what ? ` (${what})` : ''}${spot}.`,
       emigration: `${name} emigrated${spot}${aged}${also}.`,
@@ -137,14 +138,13 @@ export function composeLife(tree: Tree, id: ID): string[] {
   if (died) {
     const age = yearsBetween(birthLike(p)?.date, died.date);
     const aged = age && age.years >= 0 && age.years < 120 ? `, ${age.exact ? 'at' : 'at about'} ${age.years}` : '';
-    end.push(`${name} died${whenWhere(died)}${aged}${died.detail ? `, of ${lower(died.detail)}` : ''}.${died.date ? '' : " The date isn't recorded yet."}`);
+    end.push(`${name} died${whenWhere(died)}${aged}${died.detail ? `, of ${lowerFirst(died.detail)}` : ''}.${died.date ? '' : " The date isn't recorded yet."}`);
     if (died.unsure) end.push('That still needs checking.');
   }
   if (rest) end.push(`${name} was ${rest.type === 'burial' ? 'buried' : 'cremated'}${rest.detail ? ` at ${rest.detail}` : ''}${whenWhere(rest)}.`);
   return parts.map((x) => x.join(' ')).filter(Boolean);
 }
 
-const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const count = (n: number) => NUMBER[n] ?? String(n);
 export const list = (names: string[]): string =>

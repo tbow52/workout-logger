@@ -6,6 +6,7 @@ import { FanView } from '../fan/FanView';
 import { DropZone } from '../files/DropZone';
 import { useIntake } from '../files/intake';
 import { pickFiles, SCANS, takeFiles } from '../files/take';
+import { Peek } from '../person/Peek';
 import { Profile } from '../person/Profile';
 import { undoStep } from '../person/forms';
 import { useLocateEverything } from '../places/locateAll';
@@ -73,6 +74,7 @@ export function App() {
         </main>
         {wide && !reading && (person ? <aside className="panel" aria-label="Profile"><Profile id={person} key={person} /></aside>
           : view === 'tree' && <aside className="panel" aria-label="Overview"><Overview /></aside>)}
+        {(phone || (!wide && view === 'map')) && person && peek && !reading && tree.people[person] && <Peek id={person} />}
         {!wide && open && <Cover phone={phone}><Profile id={open} key={open} /></Cover>}
       </div>
       {phone && <TabBar />}

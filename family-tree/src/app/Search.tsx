@@ -49,14 +49,14 @@ function find(tree: Tree, text: string): Hit[] {
   }).sort((a, b) => Number(b.inTitle) - Number(a.inTitle)).slice(0, 6);
   for (const { d, hint } of docs) out.push({ key: d.id, group: 'Documents', label: d.title, hint, icon: FileText, run: () => go({ view: 'documents', doc: d.id }) });
   for (const s of Object.values(tree.stories).filter((x) => fits(x.title) || (said.length > 2 && fold(x.text).includes(said))).slice(0, 4)) {
-    out.push({ key: s.id, group: 'Stories', label: s.title, hint: around(s.text, text.trim()) || s.text.slice(0, 80), icon: BookOpenText, run: () => (s.people[0] && tree.people[s.people[0]] ? openPerson(s.people[0]) : openSheet({ type: 'story', story: s.id })) });
+    out.push({ key: s.id, group: 'Stories', label: s.title, hint: around(s.text, text.trim()) || s.text.slice(0, 80), icon: BookOpenText, run: () => (s.people[0] && tree.people[s.people[0]] ? openPerson(s.people[0], 'stories') : openSheet({ type: 'story', story: s.id })) });
   }
   const places = Object.values(tree.places).filter((p) => fits(p.name)).slice(0, 4);
   if (places.length) {
     const events = allEvents(tree);
     for (const p of places) {
       const n = events.filter((e) => e.event.placeId === p.id).length;
-      out.push({ key: p.id, group: 'Places', label: p.name, hint: plural(n, 'event'), icon: MapPin, run: () => { go({ view: 'map' }); setTimeout(() => window.dispatchEvent(new CustomEvent('family-place', { detail: p.id })), 300); } });
+      out.push({ key: p.id, group: 'Places', label: p.name, hint: plural(n, 'event'), icon: MapPin, run: () => go({ view: 'map', place: p.id, person: undefined }) });
     }
   }
   if (canEdit() && text.trim().length > 1) out.push({ key: 'new', group: '', label: `Add "${text.trim()}" as a new person`, icon: UserPlus, run: () => openSheet({ type: 'add-person', name: text.trim() }) });

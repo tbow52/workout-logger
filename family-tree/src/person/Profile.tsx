@@ -4,7 +4,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ClaudeError, useClaude, type Claude } from '../ai/claude';
 import { lifeStory } from '../ai/story';
-import { go } from '../app/route';
+import { go, useRoute } from '../app/route';
 import { openSheet, toast, useDraft, useWide } from '../app/ui';
 import { showInChart } from '../fan/FanView';
 import { addFiles } from '../files/intake';
@@ -28,10 +28,9 @@ type Tab = 'life' | 'stories' | 'sources' | 'notes';
 export function Profile({ id }: { id: ID }) {
   const tree = useTree();
   const wide = useWide();
-  const [tab, setTab] = useState<Tab>('life');
+  const tab: Tab = useRoute().tab ?? 'life';
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setTab('life');
     top.current?.closest('.panel, .cover')?.scrollTo(0, 0);
   }, [id]);
   const p = tree.people[id];
@@ -74,7 +73,7 @@ export function Profile({ id }: { id: ID }) {
       </header>
       <div className="tabs" role="tablist" aria-label="Profile">
         {tabs.map(([t, label, n]) => (
-          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={t === tab} aria-controls="tab-body" onClick={() => setTab(t)}>{label}{n > 0 && <small>{n}</small>}</button>
+          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={t === tab} aria-controls="tab-body" onClick={() => go({ tab: t === 'life' ? undefined : t }, 'replace')}>{label}{n > 0 && <small>{n}</small>}</button>
         ))}
       </div>
       <div role="tabpanel" id="tab-body" aria-labelledby={`tab-${tab}`} className="tab-body">
@@ -266,12 +265,12 @@ function LifeText({ id }: { id: ID }) {
   if (sofar !== undefined) {
     return (
       <section className="life-text" aria-busy>
-        {sofar ? sofar.split(/\n{2 }/).map((x, i) => <p key={i}>{x}</p>) : <p className="quiet">Thinking about what's recorded for {name}…</p>}
+        {sofar ? sofar.split(/\n{2,}/).map((x, i) => <p key={i}>{x}</p>) : <p className="quiet">Thinking about what's recorded for {name}…</p>}
         <div className="row"><Button icon={Square} onClick={stop}>Stop</Button></div>
       </section>
     );
   }
-  const text = kept ? kept.text.split(/\n{2 }/) : plain;
+  const text = kept ? kept.text.split(/\n{2,}/) : plain;
   return (
     <section className="life-text">
       {text.map((x, i) => <p key={i}>{x}</p>)}

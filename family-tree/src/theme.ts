@@ -59,6 +59,16 @@ export function lineFill(line: Line | undefined): string {
   return line === undefined ? 'var(--none)' : STRONG[line];
 }
 
+/** Adds a person to counts by line: the four lines, people outside them, then people with all four. */
+export function countLine(parts: number[], line: Line | undefined): void {
+  if (line === 'f' || line === 'm') {
+    const at = line === 'f' ? 0 : 2;
+    parts[at] += 0.5;
+    parts[at + 1] += 0.5;
+  } else parts[line === 'self' ? 5 : (line ?? 4)]++;
+}
+export const partColors = (mode: 'light' | 'dark'): string[] => [...STRONG, NEUTRAL[mode][mode === 'dark' ? 0 : 1], INK[mode].ink];
+
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const toGamma = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 function lab(hex: string): [number, number, number] {

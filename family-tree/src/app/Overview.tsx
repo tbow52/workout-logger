@@ -90,7 +90,7 @@ const lacks = (tree: Tree, id: ID): boolean => {
 };
 
 /** Asks for the basics one person at a time, starting with the closest, so a tree fills in from memory. */
-function QuickFacts() {
+export function QuickFacts() {
   const tree = useTree();
   const root = tree.meta.tree.rootId!;
   const [skipped, setSkipped] = useState<ID[]>([]);
@@ -231,7 +231,7 @@ function LineStory({ id, unsure, side }: { id: ID; unsure: boolean; side: string
   const print = useMemo(() => line.slice(0, 400).map((x) => factsPrint(tree, x)).join('').slice(0, 2000), [tree, line]);
   const { sofar, run, stop } = useWriting();
   const p = tree.people[id];
-  const text = sofar !== undefined ? sofar.split(/\n{2 }/) : kept ? kept.text.split(/\n{2 }/) : plain;
+  const text = sofar !== undefined ? sofar.split(/\n{2,}/) : kept ? kept.text.split(/\n{2,}/) : plain;
   const write = () => claude && void run((signal, onText) => lineStory(claude, tree, line, displayName(p), signal, onText), (words) => {
     save(`write the story of ${displayName(p)}'s line`, 'Saved. Check it against what you know.', (t) => void (t.narratives[key] = { id: key, text: words, by: 'claude', basis: print, at: nowIso() }));
     setOpen(true);
