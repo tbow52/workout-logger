@@ -69,7 +69,8 @@ export class PageBackend implements Backend {
   private ready = new Set<Table>();
   private confirmed = new Set<Table>();
 
-  constructor(private db: PageDb, private assets: PageAssets | null, readonly canEdit: boolean) {}
+  /** File storage and edit rights arrive after the tree does, so both can change once. */
+  constructor(private db: PageDb, public assets: PageAssets | null, public canEdit: boolean) {}
 
   get canUpload(): boolean {
     return this.canEdit && !!this.assets;

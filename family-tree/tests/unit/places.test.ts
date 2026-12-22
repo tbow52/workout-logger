@@ -32,12 +32,28 @@ describe('finding where a recorded place is today', () => {
     ['Cork, Ireland', 'Cork, Munster, Ireland'],
     ['Edinburgh, Midlothian, Scotland', 'Edinburgh, Scotland, United Kingdom'],
     ['Vaasa, Finland', 'Vaasa, Ostrobothnia, Finland'],
+    ['Ribeira Grande, São Miguel, Azores', 'Ribeira Grande, Azores, Portugal'],
+    ["Saint-Laurent, Île d'Orléans, Québec", "Île d'Orléans"],
+    ['Québec, Québec', 'Québec, Quebec, Canada'],
+    ['Montreal, Canada East', 'Montréal, Quebec, Canada'],
+    ['Neustadt an der Aisch, Bayern', 'Neustadt an der Aisch, Bavaria, Germany'],
   ])('%s', (text, label) => expect(g.locate(text)?.label).toBe(label));
 
   it('marks regions as approximate and shared names as a guess', () => {
     expect(g.locate('Unknown village, Moravia')?.via).toBe('region');
     expect(g.locate('Springfield, USA')).toMatchObject({ via: 'index', guess: true });
     expect(g.locate('Howells, Nebraska')?.guess).toBeUndefined();
+  });
+
+  it('uses the district to choose between places that share a name', () => {
+    // Two parishes in the Azores are called Ribeira Grande, on islands 290 km apart.
+    expect(g.locate('Ribeira Grande, São Miguel, Azores')).toMatchObject({ lat: 37.82, lon: -25.52 });
+    expect(g.locate("Saint-Laurent, Île d'Orléans, Québec")).toMatchObject({ via: 'region', lat: 46.92 });
+    expect(g.locate('Llanidloes, Montgomeryshire, Wales')?.guess).toBeUndefined();
+    expect(g.locate('Newtown, Montgomeryshire, Wales')).toMatchObject({ guess: true });
+    const plain = g.locate('Neustadt, Germany')!, near = g.locate('Neustadt, Kreis Coburg, Germany')!;
+    expect(plain.guess).toBe(true);
+    expect(near).toEqual({ label: 'Neustadt bei Coburg, Bavaria, Germany', lat: 50.33, lon: 11.12, via: 'index' });
   });
 
   it('gives up rather than inventing a spot', () => {

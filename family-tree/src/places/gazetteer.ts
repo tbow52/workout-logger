@@ -27,8 +27,14 @@ interface Context {
   countries: string[];
   admin?: string;
   at?: [number, number];
+  km?: number;
   label: string;
 }
+
+/** A district as records write it: "Kreis Stolp", "okres Písek", "Seljord sogn". */
+const district = (s: string): string =>
+  key(s).replace(/^(okres|kreis|landkreis|bezirk|bez|powiat|pow|gmina|obec|gemeinde|district|co|county|concelho|freguesia|amt) (?:of )?/, '')
+    .replace(/ (parish|sogn|socken|sokn|kommune|kommun|fylke|amt|herred|lan|laani|pitaja|district|distrikt|kreis|county|co)$/, '');
 
 /**
  * An offline index of about 190,000 places. It exists so that the places in your family's history
@@ -108,7 +114,7 @@ export class Gazetteer {
     }
     for (const reg of REGIONS) {
       const names = reg.names.split('|');
-      for (const n of names) this.contexts.set(key(n), { countries: reg.in, ...(reg.at && { at: reg.at }), label: names[0] });
+      for (const n of names) this.contexts.set(key(n), { countries: reg.in, ...(reg.at && { at: reg.at }), ...(reg.km && { km: reg.km }), ...(reg.admin && { admin: key(reg.admin) }), label: names[0] });
     }
 
     pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -221,14 +227,17 @@ export class Gazetteer {
     if (!rest.length && (this.contexts.has(k) || this.stateOf(part))) return undefined;
     // "Colfax, Nebraska": a county, unless a town of that name exists there.
     const contexts = rest.map((r) => this.contexts.get(key(r))).filter((c): c is Context => !!c);
-    if (this.contexts.has(k) && contexts.length && !state) return undefined;
+    if (this.contexts.has(k) && contexts.length && !state && !rest.some((r) => key(r) === k)) return undefined;
 
     const bare = k.replace(/ (township|twp|precinct|village|city|town)$/, '');
     let rows = this.exact(k);
     if (!rows.length && bare !== k) rows = this.exact(bare);
     const restKeys = rest.map(key);
+    // Parts that aren't a state or country are usually the district, named after its main town.
+    const hints = rest.filter((r) => !this.stateOf(r) && !this.contexts.has(key(r))).map((r) => ({ key: district(r), rows: this.exact(district(r)) }));
     const scored = rows.map((row) => {
       const region = this.regions[this.region[row]];
+      const [lat, lon] = [this.lat[row], this.lon[row]];
       let score = Math.log2(1 + this.pop[row]) + (key(this.name[row]) === k ? 1.5 : 0);
       let fits = !rest.length;
       if (state) {
@@ -239,24 +248,32 @@ export class Gazetteer {
       } else {
         for (const c of contexts) {
           const at = c.countries.indexOf(region.country);
-          if (at < 0) return undefined;
+          if (at < 0 || (c.km && c.at && distance(lat, lon, ...c.at) > c.km)) return undefined;
           fits = true;
           score += 10 - at * 2;
         }
-        if (restKeys.some((r) => r.length > 2 && (region.admin === r || region.key.startsWith(`${r} `)))) {
+        if (contexts.some((c) => c.admin === region.admin) || restKeys.some((r) => r.length > 2 && (region.admin === r || region.key.startsWith(`${r} `)))) {
           score += 25;
           fits = true;
         }
       }
-      return { row, score, fits };
-    }).filter((x): x is { row: number; score: number; fits: boolean } => !!x?.fits);
+      let loose = 0;
+      for (const h of hints) {
+        if (h.key.length > 2 && (region.admin === h.key || region.key.startsWith(h.key))) continue;
+        const km = Math.min(...h.rows.filter((x) => x !== row && this.regions[this.region[x]].country === region.country).map((x) => distance(lat, lon, this.lat[x], this.lon[x])));
+        if (km < 60) score += 16 * (1 - km / 60);
+        else loose++;
+      }
+      return { row, score, fits, loose };
+    }).filter((x): x is { row: number; score: number; fits: boolean; loose: number } => !!x?.fits);
     scored.sort((a, b) => b.score - a.score);
     const best = scored[0];
     if (best) {
       const rivals = scored.filter((s) => s !== best && best.score - s.score < 6 && distance(this.lat[s.row], this.lon[s.row], this.lat[best.row], this.lon[best.row]) > 25);
       return {
         label: this.label(best.row), lat: this.lat[best.row], lon: this.lon[best.row], via: 'index',
-        ...(rivals.length > 0 && { guess: true }),
+        // The record names a district this index doesn't know, and the name isn't unique: worth checking.
+        ...((rivals.length > 0 || (best.loose > 0 && rows.length > 1)) && { guess: true }),
       };
     }
     return state ? this.findCounty(part, state) : undefined;

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family tree</title>
+<meta name="claude:search" content="An interactive family tree. A fan chart shows up to 12 generations in four colors, one for each grandparent's line, and every person has a profile with facts, stories, sources and notes. Add scanned records to have them transcribed and translated, import or export GEDCOM files, and see lives on a timeline and a map. Also called an ancestor chart, genealogy tracker, pedigree fan or family history app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141518" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light;background:#fff;color:#16181d}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;background:#141518;color:#f2f2f0}}
+:root[data-theme=dark]{color-scheme:dark;background:#141518;color:#f2f2f0}
+.boot{position:fixed;inset:0;display:grid;place-content:center;gap:4px;text-align:center;font:16px/1.5 system-ui,sans-serif}
+.boot b{font-size:22px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="root"><div class="boot"><b>Family tree</b><span>Opening…</span></div></div>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

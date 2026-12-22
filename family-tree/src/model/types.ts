@@ -179,6 +179,8 @@ export interface Finding {
   relation?: string;
   quote?: string;
   sure: boolean;
+  /** Which page of the document it's on, when there is more than one. */
+  page?: number;
   /** Set once someone has dealt with it. */
   done?: 'added' | 'skipped';
   personId?: ID;
@@ -209,10 +211,12 @@ export interface Doc {
 
 /** The words on one page of one file. */
 export interface PageText {
-  /** `<docId>.<file index>.<page>` */
+  /** From `textId`, so a page has one row however often it's read. */
   id: ID;
   docId: ID;
+  /** Which file, counting from 0. */
   file: number;
+  /** Which page of that file, counting from 1. */
   page: number;
   language?: string;
   script?: string;
@@ -298,5 +302,7 @@ export function newId(prefix: string): ID {
   for (const b of bytes) out += (b % 36).toString(36);
   return out;
 }
+
+export const textId = (docId: ID, file: number, page: number): ID => `${docId}x${file}x${page}`;
 
 export const nowIso = (): string => new Date().toISOString();

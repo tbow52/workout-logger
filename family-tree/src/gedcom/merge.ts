@@ -1,9 +1,10 @@
 import { produce } from 'immer';
-import { dateDetail, datesAgree, formatDate, yearOf } from '../model/dates';
+import { datesAgree, formatDate, yearOf } from '../model/dates';
 import { EVENTS } from '../model/events';
+import { addEvent, citeKey, union } from '../model/facts';
 import { birthLike, childrenOf, deathLike, parentRefs, partnersOf, placeName } from '../model/kinship';
 import { displayName, fold, givenNamesMatch, words } from '../model/names';
-import { nowIso, type Citation, type EventType, type ID, type LifeEvent, type Person, type PersonName, type Tree } from '../model/types';
+import { nowIso, textId, type Citation, type ID, type LifeEvent, type Person, type PersonName, type Tree } from '../model/types';
 
 export interface Match {
   /** Person in the file being added. */
@@ -28,8 +29,6 @@ const LIKELY = 8;
 const POSSIBLE = 5;
 /** Numbers that only mean something inside one file. */
 const LOCAL_REFS = new Set(['RIN', 'REFN']);
-/** Things that happen to a person once. */
-const ONCE = new Set<EventType>(['birth', 'death', 'burial', 'cremation']);
 
 interface Card {
   id: ID;
@@ -173,13 +172,6 @@ export function findMatches(tree: Tree, incoming: Tree): Match[] {
 const sameName = (a: PersonName, b: PersonName) =>
   words(a.given ?? '').join(' ') === words(b.given ?? '').join(' ') && words(a.surname ?? '').join(' ') === words(b.surname ?? '').join(' ');
 
-const union = <T>(a: T[] | undefined, b: T[] | undefined, key: (x: T) => string): T[] | undefined => {
-  if (!b?.length) return a;
-  const seen = new Set((a ?? []).map(key));
-  return [...(a ?? []), ...b.filter((x) => !seen.has(key(x)) && seen.add(key(x)))];
-};
-const citeKey = (c: Citation) => `${c.docId}|${c.page ?? ''}`;
-
 /**
  * Adds an imported tree to the existing one. Nothing already in the tree is overwritten: gaps are
  * filled, new facts are added, and where the two disagree both versions stay and are listed.
@@ -227,47 +219,16 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
     });
     const placeText = (pid: ID | undefined) => (pid && (t.places[pid]?.name ?? '')) || '';
 
-    /** Joins two versions of one event, or returns false when they describe different things. */
-    const joinEvent = (old: LifeEvent, e: LifeEvent): boolean => {
-      if (old.type !== e.type || fold(old.label ?? '') !== fold(e.label ?? '')) return false;
-      if (!datesAgree(old.date, e.date)) return false;
-      const [pa, pb] = [words(placeText(old.placeId)), words(placeText(e.placeId))];
-      const samePlace = !pa.length || !pb.length || pa[0] === pb[0] || pb.every((w) => pa.includes(w)) || pa.every((w) => pb.includes(w));
-      if (!samePlace) return false;
-      const once = ONCE.has(e.type) || e.type === 'marriage';
-      if (!once) {
-        // A second job or home isn't the first one just because neither has a date.
-        const bothDated = old.date && e.date;
-        const sameDetail = fold(old.detail ?? '') === fold(e.detail ?? '');
-        if (!sameDetail && !(bothDated && (!old.detail || !e.detail))) return false;
-        if (!bothDated && !sameDetail) return false;
-      }
-      if (dateDetail(e.date) > dateDetail(old.date)) old.date = e.date;
-      if (e.placeId && pb.length > pa.length) old.placeId = e.placeId;
-      if (!old.detail && e.detail) old.detail = e.detail;
-      if (e.note && !old.note?.includes(e.note)) old.note = [old.note, e.note].filter(Boolean).join('\n\n');
-      const joined = union(old.cites, e.cites, citeKey);
-      if (joined) old.cites = joined;
-      if (old.unsure && e.cites?.length) delete old.unsure;
-      return true;
-    };
     const addEvents = (list: LifeEvent[], more: LifeEvent[], personId?: ID): boolean => {
       let changed = false;
       for (const raw of more) {
         const e = event(raw);
         const before = JSON.stringify(list);
-        if (list.some((old) => joinEvent(old, e))) {
-          changed ||= JSON.stringify(list) !== before;
-          continue;
-        }
-        const rival = ONCE.has(e.type) && list.find((old) => old.type === e.type);
-        if (rival && personId) {
-          const say = (x: LifeEvent) => [formatDate(x.date), placeText(x.placeId)].filter(Boolean).join(', ') || 'no date';
-          result.conflicts.push({ personId, text: `${EVENTS[e.type].label}: the tree says ${say(rival)}, the file says ${say(e)}` });
-          e.unsure = true;
-        }
-        list.push(e);
-        changed = true;
+        const { rival } = addEvent(list, e, placeText);
+        changed ||= JSON.stringify(list) !== before;
+        if (!rival || !personId) continue;
+        const say = (x: LifeEvent) => [formatDate(x.date), placeText(x.placeId)].filter(Boolean).join(', ') || 'no date';
+        result.conflicts.push({ personId, text: `${EVENTS[e.type].label}: the tree says ${say(rival)}, the file says ${say(e)}` });
       }
       return changed;
     };
@@ -358,7 +319,7 @@ export function mergeTrees(tree: Tree, incoming: Tree, matches: Pick<Match, 'fro
         if ('people' in copy) copy.people = copy.people.map(to);
         if ('docId' in copy) {
           copy.docId = to(copy.docId);
-          copy.id = `${copy.docId}.${copy.file}.${copy.page}`;
+          copy.id = textId(copy.docId, copy.file, copy.page);
           if (t.texts[copy.id]) continue;
         }
         if (table === 'narratives') copy.id = to(copy.id);

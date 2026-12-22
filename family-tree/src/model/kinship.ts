@@ -55,8 +55,21 @@ export function indexOf(tree: Tree): Index {
     for (const p of f.partners) if (tree.people[p]) push(partnerFamilies, p, f.id);
     for (const c of f.children) if (tree.people[c.id]) push(parentFamilies, c.id, f.id);
   }
+  // Documents that name someone, and documents that back up something about them.
+  const named = new Map<ID, Set<ID>>();
+  const name = (p: ID, docId: ID) => void (named.get(p) ?? named.set(p, new Set()).get(p)!).add(docId);
+  for (const d of Object.values(tree.docs)) for (const p of d.people) name(p, d.id);
+  for (const p of Object.values(tree.people)) {
+    for (const x of [p, ...p.names, ...p.events]) for (const c of x.cites ?? []) name(p.id, c.docId);
+  }
+  for (const f of Object.values(tree.families)) {
+    for (const x of [f, ...f.events]) for (const c of x.cites ?? []) for (const p of f.partners) name(p, c.docId);
+  }
   const docsOf = new Map<ID, Doc[]>();
-  for (const d of Object.values(tree.docs)) for (const p of new Set(d.people)) push(docsOf, p, d);
+  for (const [p, ids] of named) {
+    const docs = [...ids].map((id) => tree.docs[id]).filter(Boolean);
+    if (docs.length && tree.people[p]) docsOf.set(p, docs);
+  }
   const storiesOf = new Map<ID, Story[]>();
   for (const s of Object.values(tree.stories)) for (const p of new Set(s.people)) push(storiesOf, p, s);
   const index: Index = { parentFamilies, partnerFamilies, docsOf, storiesOf, lineOf: new Map() };

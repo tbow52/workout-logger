@@ -312,6 +312,13 @@ export function yearsBetween(from: DateValue | undefined, to: DateValue | undefi
   return { years: y2 - y1, exact: false };
 }
 
+/** Days from one full date to another, or undefined when either lacks its day. */
+export function daysBetween(from: DateValue | undefined, to: DateValue | undefined): number | undefined {
+  if (!isExact(from) || !isExact(to) || !from?.a?.d || !to?.a?.d || !from.a.m || !to.a.m) return undefined;
+  const at = (p: { y: number; m?: number; d?: number }) => Date.UTC(p.y, p.m! - 1, p.d!);
+  return Math.round((at(to.a) - at(from.a)) / 86_400_000);
+}
+
 /** Today in the viewer's own time zone. */
 export function today(): DateValue {
   const t = new Date();

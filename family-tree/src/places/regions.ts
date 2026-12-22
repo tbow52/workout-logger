@@ -8,16 +8,28 @@
 export interface Region {
   names: string;
   in: string[];
-  /** GeoNames region code within the country, when the region matches one. */
+  /** The index's own name for this region, when it covers the same ground. */
   admin?: string;
   at?: [lat: number, lon: number];
+  /** For islands and other small areas: anywhere farther than this from the middle isn't in it. */
+  km?: number;
 }
 
 const r = (names: string, countries: string, lat?: number, lon?: number, admin?: string): Region => ({
   names, in: countries.split(' '), ...(lat !== undefined && lon !== undefined && { at: [lat, lon] as [number, number] }), ...(admin && { admin }),
 });
 
+const small = (names: string, country: string, lat: number, lon: number, km: number): Region => ({ names, in: [country], at: [lat, lon], km });
+
 export const REGIONS: Region[] = [
+  // Islands and peninsulas that records name between the parish and the country
+  small("Île d'Orléans|Isle of Orleans|Île-d'Orléans", 'CA', 46.92, -70.97, 25), small('Cape Breton|Cape Breton Island', 'CA', 46.2, -60.7, 110),
+  small('Gaspésie|Gaspé Peninsula', 'CA', 48.6, -65.8, 170), small('São Miguel|Sao Miguel|São Miguel Island', 'PT', 37.79, -25.48, 45),
+  small('Terceira|Ilha Terceira', 'PT', 38.72, -27.21, 25), small('Faial|Fayal|Ilha do Faial', 'PT', 38.58, -28.7, 18), small('Pico|Ilha do Pico', 'PT', 38.47, -28.3, 35),
+  small('Isle of Skye|Skye', 'GB', 57.3, -6.3, 55), small('Isle of Lewis|Lewis', 'GB', 58.2, -6.6, 50), small('Anglesey|Ynys Môn', 'GB', 53.28, -4.35, 30),
+  small('Orkney|Orkney Islands', 'GB', 59.0, -3.0, 60), small('Shetland|Shetland Islands', 'GB', 60.4, -1.25, 80),
+  small('Bornholm', 'DK', 55.13, 14.92, 30), small('Gotland', 'SE', 57.5, 18.5, 80), small('Öland', 'SE', 56.7, 16.7, 80), small('Åland|Aland|Ahvenanmaa', 'FI', 60.2, 20.0, 70),
+
   // Habsburg lands
   r('Bohemia|Böhmen|Boehmen|Čechy|Bohemia Austria', 'CZ', 49.9, 14.5),
   r('Moravia|Mähren|Maehren|Morava', 'CZ', 49.3, 16.9),
@@ -40,14 +52,14 @@ export const REGIONS: Region[] = [
   r('Prussia|Preußen|Preussen|Kingdom of Prussia', 'DE PL RU LT', 52.5, 13.4),
   r('East Prussia|Ostpreußen|Ostpreussen', 'PL RU LT', 54.2, 21.0), r('West Prussia|Westpreußen|Westpreussen', 'PL', 53.9, 18.4),
   r('Pomerania|Pommern|Pomorze', 'PL DE', 54.0, 15.8), r('Posen|Province of Posen|Provinz Posen', 'PL', 52.4, 17.2),
-  r('Brandenburg', 'DE PL', 52.4, 13.5), r('Bavaria|Bayern', 'DE', 48.9, 11.5, '02'),
-  r('Palatinate|Pfalz|Rheinpfalz', 'DE', 49.4, 7.9), r('Baden|Grand Duchy of Baden', 'DE', 48.4, 8.2, '01'),
-  r('Württemberg|Wuerttemberg|Wurttemberg', 'DE', 48.6, 9.4, '01'), r('Hesse|Hessen|Hesse-Darmstadt|Hesse-Cassel|Hessen-Nassau', 'DE', 50.6, 9.0, '05'),
-  r('Saxony|Sachsen', 'DE', 51.0, 13.3, '13'), r('Thuringia|Thüringen', 'DE', 50.9, 11.0, '15'),
-  r('Kingdom of Hanover|Königreich Hannover|Lower Saxony|Niedersachsen', 'DE', 52.6, 9.5, '06'),
-  r('Mecklenburg|Mecklenburg-Schwerin|Mecklenburg-Strelitz', 'DE', 53.7, 12.0, '12'),
-  r('Schleswig-Holstein', 'DE DK', 54.2, 9.7, '10'), r('Holstein', 'DE', 54.0, 9.9, '10'), r('Schleswig|Slesvig', 'DE DK', 54.6, 9.3),
-  r('Westphalia|Westfalen', 'DE', 51.8, 8.1, '07'), r('Rhineland|Rheinland|Rhine Province|Rheinprovinz', 'DE', 50.7, 6.9),
+  r('Brandenburg', 'DE PL', 52.4, 13.5), r('Bavaria|Bayern', 'DE', 48.9, 11.5, 'Bavaria'),
+  r('Palatinate|Pfalz|Rheinpfalz', 'DE', 49.4, 7.9), r('Baden|Grand Duchy of Baden', 'DE', 48.4, 8.2, 'Baden-Wurttemberg'),
+  r('Württemberg|Wuerttemberg|Wurttemberg', 'DE', 48.6, 9.4, 'Baden-Wurttemberg'), r('Hesse|Hessen|Hesse-Darmstadt|Hesse-Cassel|Hessen-Nassau', 'DE', 50.6, 9.0, 'Hesse'),
+  r('Saxony|Sachsen', 'DE', 51.0, 13.3, 'Saxony'), r('Thuringia|Thüringen', 'DE', 50.9, 11.0, 'Thuringia'),
+  r('Kingdom of Hanover|Königreich Hannover|Lower Saxony|Niedersachsen', 'DE', 52.6, 9.5, 'Lower Saxony'),
+  r('Mecklenburg|Mecklenburg-Schwerin|Mecklenburg-Strelitz', 'DE', 53.7, 12.0, 'Mecklenburg-Vorpommern'),
+  r('Schleswig-Holstein', 'DE DK', 54.2, 9.7, 'Schleswig-Holstein'), r('Holstein', 'DE', 54.0, 9.9, 'Schleswig-Holstein'), r('Schleswig|Slesvig', 'DE DK', 54.6, 9.3),
+  r('Westphalia|Westfalen', 'DE', 51.8, 8.1, 'North Rhine-Westphalia'), r('Rhineland|Rheinland|Rhine Province|Rheinprovinz', 'DE', 50.7, 6.9),
   r('Alsace|Elsass|Elsaß', 'FR', 48.3, 7.4), r('Lorraine|Lothringen', 'FR', 48.9, 6.5), r('Alsace-Lorraine|Elsass-Lothringen', 'FR', 48.6, 7.0),
   // Russian lands
   r('Russia|Russian Empire|Rossiya|Russland|Rußland', 'RU PL UA LT LV EE FI BY MD GE'),
@@ -65,15 +77,19 @@ export const REGIONS: Region[] = [
   r('Hordaland', 'NO', 60.3, 6.2), r('Hardanger', 'NO', 60.3, 6.7), r('Sogn|Sogn og Fjordane', 'NO', 61.1, 7.0), r('Rogaland', 'NO', 59.0, 6.3),
   r('Jutland|Jylland', 'DK', 56.2, 9.3), r('Zealand|Sjælland|Sjaelland', 'DK', 55.5, 11.8), r('Funen|Fyn', 'DK', 55.3, 10.4),
   // Britain and Ireland
-  r('England', 'GB', 52.6, -1.5, 'ENG'), r('Scotland', 'GB', 56.6, -4.0, 'SCT'), r('Wales|Cymru', 'GB', 52.3, -3.7, 'WLS'),
-  r('Northern Ireland', 'GB', 54.6, -6.7, 'NIR'), r('Ireland|Éire|Irish Free State', 'IE GB', 53.2, -7.9),
+  r('England', 'GB', 52.6, -1.5, 'England'), r('Scotland', 'GB', 56.6, -4.0, 'Scotland'), r('Wales|Cymru', 'GB', 52.3, -3.7, 'Wales'),
+  r('Northern Ireland', 'GB', 54.6, -6.7, 'Northern Ireland'), r('Ireland|Éire|Irish Free State', 'IE GB', 53.2, -7.9),
   r('Ulster', 'GB IE', 54.6, -6.9), r('Munster', 'IE', 52.3, -8.7), r('Leinster', 'IE', 53.2, -7.2), r('Connacht|Connaught', 'IE', 53.7, -8.9),
   r('Great Britain|United Kingdom|UK|U.K.|Britain', 'GB IE'),
   // Elsewhere
   r('Holland', 'NL', 52.2, 5.3), r('Kingdom of Sardinia|Piedmont|Piemonte', 'IT', 45.0, 7.9), r('Kingdom of the Two Sicilies', 'IT', 40.0, 15.8),
   r('Persia', 'IR', 32.4, 53.7), r('Ottoman Empire', 'TR SY LB GR BG RS MK AL'), r('Ceylon', 'LK', 7.9, 80.8), r('Siam', 'TH', 15.1, 101.0),
-  r('Upper Canada|Canada West', 'CA', 43.9, -80.0, '08'), r('Lower Canada|Canada East', 'CA', 46.5, -72.5, '10'), r('Acadia|Acadie', 'CA', 45.0, -64.5),
-  r('Dakota Territory|Dakota', 'US', 46.0, -99.5), r('Indian Territory', 'US', 35.2, -95.5, 'OK'),
+  r('Québec|Quebec|Province of Quebec|Lower Canada|Bas-Canada|Canada East|New France|Nouvelle-France', 'CA', 46.8, -71.9, 'Quebec'),
+  r('Ontario|Upper Canada|Canada West', 'CA', 44.2, -79.8, 'Ontario'), r('Acadia|Acadie', 'CA', 45.0, -64.5),
+  r('Nova Scotia', 'CA', 45.0, -63.2, 'Nova Scotia'), r('New Brunswick', 'CA', 46.5, -66.2, 'New Brunswick'), r('Prince Edward Island', 'CA', 46.4, -63.2, 'Prince Edward Island'),
+  r('Newfoundland|Newfoundland and Labrador', 'CA', 48.6, -55.9, 'Newfoundland and Labrador'), r('Manitoba', 'CA', 50.0, -98.0, 'Manitoba'),
+  r('Saskatchewan', 'CA', 51.8, -106.0, 'Saskatchewan'), r('Alberta', 'CA', 52.6, -113.6, 'Alberta'), r('British Columbia', 'CA', 50.5, -121.5, 'British Columbia'),
+  r('Dakota Territory|Dakota', 'US', 46.0, -99.5), r('Indian Territory', 'US', 35.2, -95.5),
   r('USA|United States|United States of America|U.S.A.|U.S.|US|America|Vereinigte Staaten|Amerika', 'US', 39.8, -98.6),
 ];
 

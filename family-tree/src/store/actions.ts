@@ -1,5 +1,7 @@
 import { indexOf, parentRefs, parentsOf } from '../model/kinship';
-import { newId, nowIso, type ChildKind, type Family, type ID, type Person, type PersonName, type Place, type Sex, type Tree } from '../model/types';
+import {
+  newId, nowIso, type ChildKind, type DateValue, type Family, type ID, type LifeEvent, type Person, type PersonName, type Place, type Sex, type Tree,
+} from '../model/types';
 import { fold } from '../model/names';
 
 /** Changes to the tree that touch more than one row. Each takes an Immer draft. */
@@ -147,6 +149,7 @@ export function removePerson(t: Tree, id: ID): void {
     for (const row of Object.values(t[table])) if (row.people.includes(id)) row.people = without(row.people, id);
   }
   delete t.narratives[id];
+  delete t.narratives[`line${id}`];
   delete t.people[id];
   if (t.meta.tree.rootId === id) {
     const next = Object.keys(t.people)[0];
@@ -273,3 +276,19 @@ export function missingParents(tree: Tree, id: ID): ('father' | 'mother')[] {
 
 export const familyOf = (tree: Tree, a: ID, b: ID): ID | undefined =>
   indexOf(tree).partnerFamilies.get(a)?.find((f) => tree.families[f].partners.includes(b));
+
+/** Fills in one of someone's events, or adds it. Empty values are left out rather than stored. */
+export function setFact(t: Tree, id: ID, type: LifeEvent['type'], fact: { date?: DateValue; placeId?: ID }): void {
+  const p = t.people[id];
+  if (!p || (!fact.date && !fact.placeId)) return;
+  let e = p.events.find((x) => x.type === type);
+  if (!e) p.events.push((e = { id: newId('e'), type }));
+  if (fact.date) e.date = fact.date;
+  if (fact.placeId) e.placeId = fact.placeId;
+}
+
+/** Where an event lives: on a person, or on a couple. */
+export function findEvent(t: Tree, at: { person?: ID; family?: ID }, eventId: ID | undefined): LifeEvent | undefined {
+  const owner = at.family ? t.families[at.family] : at.person ? t.people[at.person] : undefined;
+  return owner?.events.find((e) => e.id === eventId);
+}

@@ -76,6 +76,9 @@ export class Store {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** Draws again after something outside the tree changed, such as permission to add files. */
+  refresh = (): void => this.set({});
+
   /** Changes the tree. `label` completes the sentence "Undo …". */
   edit(label: string, recipe: (draft: Tree) => void): void {
     this.commit(label, produce(this.state.tree, (d) => {
@@ -83,16 +86,25 @@ export class Store {
     }));
   }
 
-  commit(label: string, next: Tree): void {
+  /** A change the app makes by itself, such as finding a place on the map. It isn't a step to undo. */
+  tidy(recipe: (draft: Tree) => void): void {
+    this.commit(undefined, produce(this.state.tree, (d) => {
+      recipe(d);
+    }));
+  }
+
+  commit(label: string | undefined, next: Tree): void {
     if (!this.backend.canEdit) return;
     const at = nowIso();
     const changes = diffTrees(this.state.tree, next)
       .filter((c) => !(c.before && c.after && same(sansTime(c.before), sansTime(c.after))))
       .map((c) => (c.after && c.table !== 'meta' ? { ...c, after: { ...c.after, at } } : c));
     if (!changes.length) return;
-    this.undoStack.push({ label, changes });
-    if (this.undoStack.length > 100) this.undoStack.shift();
-    this.redoStack = [];
+    if (label !== undefined) {
+      this.undoStack.push({ label, changes });
+      if (this.undoStack.length > 100) this.undoStack.shift();
+      this.redoStack = [];
+    }
     this.put(changes);
   }
 
