@@ -17,9 +17,12 @@ export interface State {
   save: SaveState;
   canUndo?: string;
   canRedo?: string;
+  /** The step that undo would take back now. */
+  step?: number;
 }
 
 interface Step {
+  id: number;
   label: string;
   changes: Change[];
 }
@@ -36,6 +39,7 @@ export class Store {
   private listeners = new Set<() => void>();
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
+  private steps = 0;
   /** Edits not stored yet, by row. */
   private pending = new Map<string, Change>();
   private sending = new Map<string, Change>();
@@ -101,7 +105,7 @@ export class Store {
       .map((c) => (c.after && c.table !== 'meta' ? { ...c, after: { ...c.after, at } } : c));
     if (!changes.length) return;
     if (label !== undefined) {
-      this.undoStack.push({ label, changes });
+      this.undoStack.push({ id: ++this.steps, label, changes });
       if (this.undoStack.length > 100) this.undoStack.shift();
       this.redoStack = [];
     }
@@ -115,7 +119,7 @@ export class Store {
     }
     this.set({
       tree: applyChanges(this.state.tree, changes), save: 'saving',
-      canUndo: this.undoStack.at(-1)?.label, canRedo: this.redoStack.at(-1)?.label,
+      canUndo: this.undoStack.at(-1)?.label, canRedo: this.redoStack.at(-1)?.label, step: this.undoStack.at(-1)?.id,
     });
     this.schedule(300);
   }
@@ -153,7 +157,7 @@ export class Store {
         stamped.push({ ...c, ...(now && { before: now }), ...(c.after && c.table !== 'meta' && { after: { ...c.after, at } }) });
       }
     }
-    if (stamped.length) to.push({ label: step.label, changes: stamped });
+    if (stamped.length) to.push({ id: ++this.steps, label: step.label, changes: stamped });
     this.put(stamped);
     return { label: step.label, skipped: back.length - stamped.length };
   }

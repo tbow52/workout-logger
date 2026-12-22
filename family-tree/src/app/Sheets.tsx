@@ -10,8 +10,9 @@ import { findMatches, mergeTrees, type Match } from '../gedcom/merge';
 import { lifespan } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID } from '../model/types';
+import { list } from '../narrative/compose';
 import {
-  AddPersonSheet, DocSheet, EventSheet, LinkSheet, MergeSheet, NamesSheet, PlaceSheet, QuestionSheet, RemoveDocSheet, RemovePersonSheet, StorySheet, Tick, undoStep,
+  AddPersonSheet, DocSheet, EventSheet, LinkSheet, MergeSheet, NamesSheet, PlaceSheet, QuestionSheet, RemoveDocSheet, RemovePersonSheet, StorySheet, Tick, offerUndo,
 } from '../person/forms';
 import { store, useTree } from '../store/store';
 import { Button, Field, Modal, plural } from '../ui/kit';
@@ -189,7 +190,7 @@ function RestoreSheet() {
       store().commit('restore a backup', next);
       done();
       location.hash = '#tree';
-      toast(`Restored ${count(next)}.`, { action: { label: 'Undo', run: undoStep } });
+      offerUndo(`Restored ${count(next)}.`);
     } catch (e) {
       setWorking('');
       setPending({ problem: (e as Error).message });
@@ -232,6 +233,8 @@ function ImportPreview({ found, onDone }: { found: PendingImport; onDone: () => 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const n = (x: object) => Object.keys(x).length;
+  const more = ([[n(file.families), 'family', 'families'], [n(file.places), 'place', 'places'], [n(file.docs), 'source', 'sources']] as const)
+    .filter(([x]) => x > 0).map(([x, one, many]) => plural(x, one, many));
   const flip = (id: ID) => setOn((old) => {
     const next = new Set(old);
     if (!next.delete(id)) next.add(id);
@@ -247,13 +250,13 @@ function ImportPreview({ found, onDone }: { found: PendingImport; onDone: () => 
       onDone();
       location.hash = '#tree';
       const { added, updated, conflicts } = result;
-      toast(`Added ${plural(added.people, 'person', 'people')}${updated ? ` and updated ${updated}` : ''}.${conflicts.length ? ` ${plural(conflicts.length, 'fact')} disagreed with yours. Both versions are kept.` : ''}`, { action: { label: 'Undo', run: undoStep } });
+      offerUndo(`Added ${plural(added.people, 'person', 'people')}${updated ? ` and updated ${updated}` : ''}.${conflicts.length ? ` ${plural(conflicts.length, 'fact')} disagreed with yours. Both versions are kept.` : ''}`);
       if (found.scans.length) void addFiles(found.scans);
     }, 30);
   };
   return (
     <Modal title={`Add ${found.name}`} onClose={onDone} wide footer={<><Button onClick={onDone}>Cancel</Button><Button kind="solid" onClick={run} disabled={busy}>{busy ? 'Adding…' : empty ? 'Start the tree with this' : 'Add to my tree'}</Button></>}>
-      <p><b>{plural(n(file.people), 'person', 'people')}</b>, {plural(n(file.families), 'family', 'families')}, {plural(n(file.places), 'place')} and {plural(n(file.docs), 'source')}, from {report.program}.</p>
+      <p><b>{plural(n(file.people), 'person', 'people')}</b>{more.length > 0 && ` with ${list(more)}`}, from {report.program}.</p>
       {empty ? (
         <div className="field">
           <label className="field-label" htmlFor="import-root">Whose tree is it?</label>
@@ -275,6 +278,10 @@ function ImportPreview({ found, onDone }: { found: PendingImport; onDone: () => 
   );
 }
 
+const sentence = (s: string) => s && `${s[0].toUpperCase()}${s.slice(1)}.`;
+const reasons = ({ why, kin }: Match): string =>
+  [sentence(list(why)), kin.length > 0 && sentence(`${list(kin.slice(0, 4))} ${kin.length > 1 ? 'match' : 'matches'} too`)].filter(Boolean).join(' ');
+
 function Pair({ m, found, on, flip }: { m: Match; found: PendingImport; on: boolean; flip: () => void }) {
   const tree = useTree();
   const [a, b] = [found.tree.people[m.from], tree.people[m.to]];
@@ -283,7 +290,7 @@ function Pair({ m, found, on, flip }: { m: Match; found: PendingImport; on: bool
     <li>
       <label className="tick">
         <input type="checkbox" checked={on} onChange={flip} />
-        <span><b>{displayName(a)}</b> {lifespan(a)} is <b>{displayName(b)}</b> {lifespan(b)}<small>{m.why.join(', ')}</small></span>
+        <span><b>{displayName(a)}</b> {lifespan(a)} is <b>{displayName(b)}</b> {lifespan(b)}<small>{reasons(m)}</small></span>
       </label>
     </li>
   );

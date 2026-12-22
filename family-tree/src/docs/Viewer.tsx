@@ -386,7 +386,7 @@ function Cited({ list }: { list: PlacedEvent[] }) {
         <li key={e.id}>
           <button type="button" className="person-row" onClick={() => people[0] && openPerson(people[0])}>
             {people[0] && <Avatar id={people[0]} size={36} />}
-            <span><b>{people.map((p) => displayName(tree.people[p])).join(' and ')}</b><small>{[eventLabel(e), formatDate(e.date), placeName(tree, e.placeId)].filter(Boolean).join(', ')}</small></span>
+            <span><b>{people.map((p) => displayName(tree.people[p])).join(' and ')}</b><small>{[eventLabel(e), e.detail, formatDate(e.date), placeName(tree, e.placeId)].filter(Boolean).join(', ')}</small></span>
           </button>
         </li>
       ))}

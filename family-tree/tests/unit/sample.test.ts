@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findIssues } from '../../src/model/checks';
-import { ancestorDepths, indexOf, relationship } from '../../src/model/kinship';
+import { ancestorDepths, childrenOf, indexOf, partnersOf, relationship } from '../../src/model/kinship';
 import { displayName } from '../../src/model/names';
 import { familyTree } from '../../src/sample/family';
 
@@ -15,6 +15,24 @@ describe('the sample family', () => {
   });
   it('holds nothing impossible', () => {
     expect(findIssues(tree).map((i) => i.text)).toEqual([]);
+  });
+  it("puts nobody in a new country before they came", () => {
+    const early: string[] = [];
+    for (const p of Object.values(tree.people)) {
+      const came = p.events.find((e) => e.type === 'immigration');
+      if (!came?.date?.a || !came.placeId) continue;
+      const all = [...p.events, ...partnersOf(tree, p.id).flatMap((x) => tree.families[x.familyId].events)];
+      for (const e of all) if (e.placeId === came.placeId && e.date?.a && e.date.a.y < came.date.a.y) early.push(`${displayName(p)}, ${e.type} ${e.date.a.y}, came ${came.date.a.y}`);
+      // Children born before the crossing were born in the old country.
+      for (const c of childrenOf(tree, p.id)) {
+        const born = tree.people[c].events.find((e) => e.type === 'birth');
+        if (born?.placeId === came.placeId && born.date?.a && born.date.a.y < came.date.a.y) early.push(`${displayName(tree.people[c])} born ${born.date.a.y}, parent came ${came.date.a.y}`);
+      }
+    }
+    expect(early).toEqual([]);
+    const wed = tree.families.f28.events.find((e) => e.type === 'marriage')!;
+    expect(wed.date!.a!.y).toBeLessThan(1867);
+    expect(tree.places[wed.placeId!].name).toContain('Norway');
   });
   it('has complete people, places and citations', () => {
     for (const p of Object.values(tree.people)) {

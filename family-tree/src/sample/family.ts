@@ -251,7 +251,7 @@ export function familyTree(): Tree {
     const mumAge = Math.max(20 + Math.round(idx * 2.3), int(21, 36));
     const mum = build(2 * n + 1, 'F', me.born - mumAge, me.at, me);
     const dad = build(2 * n, 'M', mum.born - int(-3, 8), me.at, me);
-    const firstChild = Math.max(me.born - Math.round(idx * 2.3), mum.born + 19);
+    const firstChild = SIBLINGS[n] ? Math.min(me.born, ...SIBLINGS[n].map((s) => +s.born.slice(-4))) : Math.max(me.born - Math.round(idx * 2.3), mum.born + 19);
     const wed = firstChild - 1;
     const family: Family = { id: `f${n}`, partners: [dad.person.id, mum.person.id], children: [], events: [] };
     const land = side === undefined ? undefined : LANDS[side];

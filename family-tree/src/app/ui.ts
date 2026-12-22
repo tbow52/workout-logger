@@ -29,6 +29,8 @@ export interface Toast {
   text: string;
   bad?: boolean;
   action?: { label: string; run: () => void };
+  /** Set when the action takes back this step. */
+  step?: number;
 }
 
 interface Ui {
@@ -63,6 +65,10 @@ export function toast(text: string, more: Omit<Toast, 'id' | 'text'> = {}): numb
   return id;
 }
 export const dropToast = (id: number): void => set({ toasts: ui.toasts.filter((t) => t.id !== id) });
+/** Undo always takes back the newest step, so an older offer to undo would take back the wrong one. */
+export function dropOldOffers(step: number | undefined): void {
+  if (ui.toasts.some((t) => t.step !== undefined && t.step !== step)) set({ toasts: ui.toasts.filter((t) => t.step === undefined || t.step === step) });
+}
 
 /** What people have typed but not saved, by form. Kept outside React so it survives a page update. */
 let drafts: Record<string, unknown> = {};

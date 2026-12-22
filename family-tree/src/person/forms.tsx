@@ -1,6 +1,6 @@
 import { Plus, Trash2, Unlink } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { go } from '../app/route';
+import { go, route } from '../app/route';
 import { closeSheet, toast, useDraft, type Relation, type Sheet } from '../app/ui';
 import { parseDate } from '../model/dates';
 import { DOC_KINDS, EVENTS, FAMILY_EVENTS } from '../model/events';
@@ -15,15 +15,17 @@ import {
 } from '../store/actions';
 import { store, useTree } from '../store/store';
 import { Avatar, Button, Field, IconButton, Modal, plural, Segmented, Dots } from '../ui/kit';
-import { Combo, DateInput, dateFrom, dateText, findPeople, PeopleInput, personChoice, PlaceInput, placeValue, type PlaceValue } from '../ui/inputs';
+import { Combo, DateInput, dateFrom, dateText, findPeople, PeopleInput, personChoice, PersonInput, PlaceInput, placeValue, type PlaceValue } from '../ui/inputs';
 
 type Of<T extends Sheet['type']> = Extract<Sheet, { type: T }>;
 
 /** Saves, says what happened, and offers to take it back. */
 export function save(label: string, said: string, recipe: (t: Tree) => void): void {
   store().edit(label, recipe);
-  toast(said, { action: { label: 'Undo', run: () => undoStep() } });
+  offerUndo(said);
 }
+/** Says what the last step did, with a button that takes it back. */
+export const offerUndo = (said: string): void => void toast(said, { step: store().state.step, action: { label: 'Undo', run: undoStep } });
 export function undoStep(): void {
   const done = store().undo();
   if (done?.skipped) toast("Part of that wasn't undone, because someone changed it since.");
@@ -54,24 +56,44 @@ export const Tick = ({ checked, onChange, children, id }: { checked: boolean; on
 
 const REL_TITLE: Record<Relation, string> = { father: 'father', mother: 'mother', partner: 'partner', child: 'child', sibling: 'brother or sister' };
 
+type Link = Relation | '' | 'none';
+const sexOf = (rel: Link | undefined): Sex => (rel === 'father' ? 'M' : rel === 'mother' ? 'F' : 'U');
+const partnerIds = (tree: Tree, of: ID): ID[] => (tree.people[of] ? partnersOf(tree, of).map((p) => p.id) : []);
+/** The surname someone probably has, from who they're being added to. */
+function likelySurname(tree: Tree, rel: Link | undefined, id: ID): string {
+  const of = tree.people[id], own = of?.names[0]?.surname ?? '';
+  if (rel === 'father' || rel === 'sibling') return of?.names.find((n) => n.kind === 'birth')?.surname ?? own;
+  const [partner] = partnerIds(tree, id);
+  if (rel === 'child') return (of?.sex === 'F' && partner ? tree.people[partner].names[0]?.surname : own) ?? own;
+  return '';
+}
+
 export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
   const tree = useTree();
-  const of = sheet.of ? tree.people[sheet.of] : undefined;
-  const rel = of ? sheet.rel : undefined;
-  const partners = useMemo(() => (of && rel === 'child' ? partnersOf(tree, of.id).map((p) => p.id) : []), [tree, of, rel]);
-  const surname = (): string => {
-    const own = of?.names[0]?.surname ?? '';
-    if (rel === 'father' || rel === 'sibling') return of?.names.find((n) => n.kind === 'birth')?.surname ?? own;
-    if (rel === 'child') return (of?.sex === 'F' && partners[0] ? tree.people[partners[0]].names[0]?.surname : own) ?? own;
-    return '';
-  };
-  const [d, set, clear] = useDraft(JSON.stringify(sheet), () => ({
-    given: sheet.name?.split(' ').slice(0, -1).join(' ') || sheet.name || '', surname: sheet.name?.includes(' ') ? sheet.name.split(' ').at(-1)! : surname(), birth: '',
-    sex: (rel === 'father' ? 'M' : rel === 'mother' ? 'F' : 'U') as Sex, living: '' as '' | 'yes' | 'no', born: '', place: { name: '' } as PlaceValue,
-    unsure: false, other: sheet.partner ?? partners[0] ?? '', kind: 'birth' as ChildKind, use: '' as ID,
-  }));
+  /** Opened from the menu, so how they're related still has to be said. */
+  const asks = !sheet.of && Object.keys(tree.people).length > 0;
+  const [asked, setAsked] = useState(false);
+  const [d, set, clear] = useDraft(JSON.stringify(sheet), () => {
+    const of = sheet.of ?? route().person ?? tree.meta.tree.rootId ?? '';
+    return {
+      given: sheet.name?.split(' ').slice(0, -1).join(' ') || sheet.name || '', surname: sheet.name?.includes(' ') ? sheet.name.split(' ').at(-1)! : likelySurname(tree, sheet.rel, of), birth: '',
+      sex: sexOf(sheet.rel), living: '' as '' | 'yes' | 'no', born: '', place: { name: '' } as PlaceValue,
+      unsure: false, other: sheet.partner ?? partnerIds(tree, of)[0] ?? '', kind: 'birth' as ChildKind, use: '' as ID, rel: (sheet.rel ?? '') as Link, of,
+    };
+  });
+  const rel = d.rel && d.rel !== 'none' ? d.rel : undefined;
+  const of = rel ? tree.people[d.of] : undefined;
+  const partners = useMemo(() => (of && rel === 'child' ? partnerIds(tree, of.id) : []), [tree, of, rel]);
+  /** Fills in what follows from the relation, unless it was typed over. */
+  const relate = (patch: { rel?: Link; of?: ID }) => set((old) => {
+    const next = { ...old, ...patch };
+    if (!old.surname.trim() || old.surname === likelySurname(tree, old.rel, old.of)) next.surname = likelySurname(tree, next.rel, next.of);
+    if (old.sex === sexOf(old.rel)) next.sex = sexOf(next.rel);
+    if (patch.of) next.other = partnerIds(tree, next.of)[0] ?? '';
+    return next;
+  });
   const put = (patch: Partial<typeof d>) => set((old) => ({ ...old, ...patch }));
-  const title = of && rel ? `Add ${firstName(of)}'s ${REL_TITLE[rel]}` : 'Add a person';
+  const title = of && rel && !asks ? `Add ${firstName(of)}'s ${REL_TITLE[rel]}` : 'Add a person';
 
   const taken = of ? [of.id, ...parentRefs(tree, of.id).map((r) => r.id), ...partnersOf(tree, of.id).map((p) => p.id), ...childrenOf(tree, of.id), ...siblingsOf(tree, of.id).map((s) => s.id)] : [];
   const near = d.given.trim() && !d.use ? findPeople(tree, `${d.given.split(' ')[0]} ${d.surname}`, 3, taken) : [];
@@ -81,6 +103,11 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
 
   const submit = () => {
     if (!ready) return;
+    if (asks && !d.rel) {
+      setAsked(true);
+      document.getElementById('new-rel')?.focus();
+      return;
+    }
     let id = d.use;
     const name = used ? displayName(used) : [d.given, d.surname].map((x) => x.trim()).filter(Boolean).join(' ');
     save(`add ${name}`, `Added ${name}.`, (t) => {
@@ -108,6 +135,18 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
     <Modal title={title} onClose={() => { clear(); closeSheet(); }} onSubmit={submit}
       footer={<><Button onClick={() => { clear(); closeSheet(); }}>Cancel</Button><Button kind="solid" type="submit" disabled={!ready}>{used ? 'Link this person' : 'Add'}</Button></>}
     >
+      {asks && (
+        <div className="two">
+          <Field label="This person is" bad hint={asked && !d.rel && 'Choose one. They can also stay unlinked for now.'}>
+            <select id="new-rel" value={d.rel} onChange={(e) => relate({ rel: e.target.value as Link })}>
+              {!d.rel && <option value="">Choose…</option>}
+              {(Object.keys(REL_TITLE) as Relation[]).map((r) => <option key={r} value={r}>{r === 'father' || r === 'mother' ? 'the' : 'a'} {REL_TITLE[r]}</option>)}
+              <option value="none">not linked to anyone yet</option>
+            </select>
+          </Field>
+          {d.rel !== 'none' && <PersonInput id="new-of" label="of" value={d.of} onChange={(of) => relate({ of })} />}
+        </div>
+      )}
       {used ? (
         <div className="picked">
           <Avatar id={used.id} size={44} /><span><b>{displayName(used)}</b><small><Dots of={[lifespan(used), relationLabel(tree, used.id)]} /></small></span>

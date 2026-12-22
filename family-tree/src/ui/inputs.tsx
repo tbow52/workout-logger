@@ -15,9 +15,11 @@ export interface Choice<T> {
 }
 
 /** A text box with suggestions. Anything typed is allowed; picking a suggestion is a shortcut. */
-export function Combo<T>({ text, onText, choices, onPick, id, placeholder, label, autoFocus, onBlur, invalid }: {
+export function Combo<T>({ text, onText, choices, onPick, id, placeholder, label, autoFocus, onBlur, invalid, replace }: {
   text: string; onText: (s: string) => void; choices: Choice<T>[]; onPick: (v: T) => void; id?: string;
   placeholder?: string; label?: string; autoFocus?: boolean; onBlur?: () => void; invalid?: boolean;
+  /** Selects what's there on entry, so typing starts over. */
+  replace?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(-1);
@@ -49,7 +51,7 @@ export function Combo<T>({ text, onText, choices, onPick, id, placeholder, label
         aria-activedescendant={shown && at >= 0 ? `${list}-${at}` : undefined} aria-invalid={invalid || undefined}
         autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} value={text} data-autofocus={autoFocus || undefined}
         onChange={(e) => { onText(e.target.value); setOpen(true); setAt(-1); }}
-        onFocus={() => setOpen(true)} onBlur={() => { setOpen(false); onBlur?.(); }} onKeyDown={keys}
+        onFocus={(e) => { setOpen(true); if (replace) e.target.select(); }} onBlur={() => { setOpen(false); onBlur?.(); }} onKeyDown={keys}
       />
       {shown && (
         <span className="combo-list" role="listbox" id={list}>
@@ -98,18 +100,6 @@ export interface PlaceValue {
   at?: Pick<Place, 'lat' | 'lon' | 'via' | 'now' | 'guess'>;
 }
 const fromHit = (h: PlaceHit): PlaceValue => ({ name: h.label, at: { lat: h.lat, lon: h.lon, via: h.via, ...(h.guess && { guess: true }) } });
-
-/** Finds a typed place on the map. Older names such as "Bohemia, Austria" are kept and matched to today's. */
-export async function locatePlace(v: PlaceValue): Promise<PlaceValue> {
-  if (v.at || !v.name.trim()) return v;
-  try {
-    const [hit] = await (await places()).locate([v.name]);
-    if (!hit) return v;
-    return { name: v.name, at: { lat: hit.lat, lon: hit.lon, via: hit.via, ...(fold(hit.label) !== fold(v.name) && { now: hit.label }), ...(hit.guess && { guess: true }) } };
-  } catch {
-    return v;
-  }
-}
 
 export function PlaceInput({ value, onChange, label = 'Place', id, placeholder = 'Town, county, state or country' }: {
   value: PlaceValue; onChange: (v: PlaceValue) => void; label?: string; id?: string; placeholder?: string;
@@ -177,6 +167,22 @@ export function personChoice(tree: Tree, id: ID): Choice<ID> {
   const root = tree.meta.tree.rootId;
   const more = [lifespan(p), root && relationship(tree, root, id)].filter(Boolean).join(' · ');
   return { key: id, value: id, label: <span className="with-avatar"><Avatar id={id} size={28} />{displayName(p)}</span>, hint: more };
+}
+
+/** Chooses one person already in the tree. */
+export function PersonInput({ value, onChange, label, id }: { value: ID; onChange: (v: ID) => void; label: string; id?: string }) {
+  const tree = useTree();
+  const [text, setText] = useState<string>();
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <Combo
+        id={id} text={text ?? displayName(tree.people[value])} placeholder="Type a name" replace onText={setText} onBlur={() => setText(undefined)}
+        choices={text?.trim() ? findPeople(tree, text).map((p) => personChoice(tree, p)) : []}
+        onPick={(p) => { onChange(p); setText(undefined); }}
+      />
+    </label>
+  );
 }
 
 /** Chooses people already in the tree, shown as removable chips. */

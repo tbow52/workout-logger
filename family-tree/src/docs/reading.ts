@@ -121,6 +121,7 @@ export async function workOnText(claude: Claude, docId: ID, file: number, page: 
 }
 
 export function keepText(s: Store, t: Omit<PageText, 'id' | 'at'>): void {
+  if (trouble?.docId === t.docId) trouble = undefined;
   s.edit('save a transcription', (d) => {
     const id = textId(t.docId, t.file, t.page);
     d.texts[id] = { ...t, id, at: nowIso() };
@@ -140,7 +141,8 @@ function keep(s: Store, docId: ID, file: number, page: number, r: Reading, by: '
     // A scan named IMG_2041 gets a real title. A title someone typed doesn't change.
     const fromFile = doc.files.some((f) => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ').trim() === doc.title);
     if (r.title && fromFile) doc.title = r.title;
-    if (r.kind !== 'other' && doc.kind === 'other') doc.kind = r.kind;
+    // The kind was guessed from the same file name, and IMG_2041 only sounds like a photo.
+    if (r.kind !== 'other' && (doc.kind === 'other' || fromFile)) doc.kind = r.kind;
     if (doc.kind === 'other') doc.kind = guessDocKind(doc.title);
     if (!doc.date && r.date) {
       const date = parseDate(r.date);

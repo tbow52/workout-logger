@@ -44,10 +44,10 @@ export async function drawPage(page: Page, seed: number): Promise<{ scan: Blob; 
       c.moveTo(left - 45, 90);
       c.lineTo(left - 38, h - 140);
       c.stroke();
-      page.margin.forEach((t, i) => write(c, t, 70, 250 + i * 66, 44, ink, random));
+      page.margin.forEach((t, i) => write(c, t, 70, 250 + i * 66, 44, ink, random, left - 135));
     }
     const step = page.look === 'letter' ? 84 : 92;
-    page.lines.forEach((t, i) => write(c, t, left, 200 + i * step, page.look === 'letter' ? 57 : 61, ink, random));
+    page.lines.forEach((t, i) => write(c, t, left, 200 + i * step, page.look === 'letter' ? 57 : 61, ink, random, w - left - 90));
   }
   c.globalAlpha = 1;
   c.fillStyle = 'rgb(60 45 30/.75)';
@@ -62,9 +62,11 @@ export async function drawPage(page: Page, seed: number): Promise<{ scan: Blob; 
 }
 
 /** Pen strokes are never quite level or evenly dark. */
-function write(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, ink: string, random: () => number) {
+/** Writes one line by hand. A line too long for its room gets a little smaller, as it does on real pages. */
+function write(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, ink: string, random: () => number, room: number) {
   c.fillStyle = ink;
   c.font = `${size}px ${HAND}`;
+  c.font = `${size * Math.min(1, room / c.measureText(text).width)}px ${HAND}`;
   c.save();
   c.translate(x, y);
   c.rotate((random() - 0.5) * 0.008);

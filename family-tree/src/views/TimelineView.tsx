@@ -72,7 +72,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
     let open: number | undefined;
     for (const row of dated) {
       const decade = decadeOf(row.year!);
-      if (decade !== open) out.push({ type: 'head', text: `${decade}s`, count: plural(totals.get(decade) ?? 0, 'event'), decade });
+      if (decade !== open) out.push({ type: 'head', text: `${decade}s`, count: totals.get(decade) ? plural(totals.get(decade)!, 'event') : '', decade });
       open = decade;
       out.push({ type: 'row', row });
     }
@@ -131,7 +131,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
               {items.slice(from, to).map((it, i) => {
                 const style = { height: heights[from + i] };
                 return it.type === 'head'
-                  ? <div key={it.text} className="time-head" style={style} role="listitem"><h2>{it.text}</h2><span className="quiet">{it.count}</span></div>
+                  ? <div key={it.text} className="time-head" style={style} role="listitem"><h2>{it.text}</h2>{it.count && <span className="quiet">{it.count}</span>}</div>
                   : <EventRow key={it.row.key} row={it.row} columns={columns} phone={phone} style={style} on={!!person && it.row.people.includes(person)} />;
               })}
             </div>

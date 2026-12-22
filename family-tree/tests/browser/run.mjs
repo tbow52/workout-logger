@@ -146,6 +146,24 @@ const checks = {
     return a;
   },
 
+  'phone: adds someone from the menu and says how they are related': async () => {
+    const a = await open(PHONE);
+    await a.menu('Add', 'Person');
+    await a.dialog.getByLabel('Given names').fill('Signe');
+    await a.button('Add', a.dialog).click();
+    await a.dialog.getByText('Choose one.').waitFor();
+    await a.dialog.getByLabel('This person is').selectOption('mother');
+    await a.dialog.getByLabel('of', { exact: true }).fill('ing');
+    await a.dialog.getByRole('option', { name: /Ingrid Quist/ }).click();
+    assert.equal(await a.dialog.getByLabel('of', { exact: true }).inputValue(), 'Ingrid Quist');
+    await a.button('Add', a.dialog).click();
+    const tree = await until(async () => { const x = await a.tree(); return Object.keys(x.people).length === 8 && x; }, 'adding Signe');
+    const signe = listOf(tree.people).find((p) => p.names[0].given === 'Signe');
+    assert.equal(signe.sex, 'F');
+    assert.ok(listOf(tree.families).some((f) => f.partners.includes(signe.id) && f.children.some((c) => c.id === 'ingrid')));
+    return a;
+  },
+
   'phone: writes a story and finds it by searching': async () => {
     const a = await open(PHONE);
     await a.menu('Add', 'Story');
@@ -177,6 +195,7 @@ const checks = {
     let tree = await until(async () => { const x = await a.tree(); return listOf(x.texts).length && x; }, 'saving the transcription');
     const doc = listOf(tree.docs)[0];
     assert.equal(doc.title, 'Baptism of Nora Quist, 1951');
+    assert.equal(doc.kind, 'church', 'what Claude saw beats a guess from the file name');
     assert.equal(doc.date.a.y, 1951);
     assert.equal(await a.page.locator('.words mark').count(), 1);
     await a.page.locator('label:has-text("Original")').click();
@@ -198,6 +217,11 @@ const checks = {
     assert.deepEqual(tree.families.f2.children, [{ id: 'nora' }], 'the father is no longer in doubt');
     assert.deepEqual(tree.people.ingrid.names[1], { given: 'Ingrid', surname: 'Berg', kind: 'birth', unsure: true, cites: [{ docId: doc.id }] });
     assert.deepEqual([...tree.docs[doc.id].people].sort(), ['harald', 'ingrid', 'nora']);
+    // Three changes were made, and undo can only take back the last of them.
+    assert.equal(await a.page.locator('.toast').getByRole('button', { name: 'Undo' }).count(), 1);
+    await a.page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+    await until(async () => !(await a.tree()).people.harald.events.length, 'taking back the last fact');
+    assert.equal((await a.tree()).people.nora.events.length, 1);
     return a;
   },
   'phone: reads a scan and puts what it says on profiles': () => checks['computer: reads a scan and puts what it says on profiles'](PHONE),
@@ -211,6 +235,7 @@ const checks = {
     await a.page.getByLabel('What it says').fill('Typed by hand');
     await a.button('Save').click();
     await a.page.getByText('Typed by the family.').waitFor();
+    assert.equal(await a.page.getByText("You've reached your Claude usage limit").count(), 0);
     return a;
   },
 

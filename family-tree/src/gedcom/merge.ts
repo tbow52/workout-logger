@@ -14,7 +14,10 @@ export interface Match {
   score: number;
   /** Certain enough to be ticked without asking. */
   likely: boolean;
+  /** What agrees about the two people themselves. */
   why: string[];
+  /** Relatives of theirs who match too, such as "child Anna Hale". */
+  kin: string[];
 }
 
 export interface MergeResult {
@@ -134,7 +137,7 @@ export function findMatches(tree: Tree, incoming: Tree): Match[] {
   for (const { a, b, score, why } of base.values()) {
     const ra = relatives(incoming, a.id), rb = relatives(tree, b.id);
     let bonus = 0;
-    const reasons = [...why];
+    const kin: string[] = [];
     for (const kind of ['parent', 'partner', 'child'] as const) {
       const used = new Set<ID>();
       for (const x of ra[kind]) {
@@ -143,11 +146,11 @@ export function findMatches(tree: Tree, incoming: Tree): Match[] {
         used.add(y);
         // A relative whose full name matches too says more than one who is only similar.
         bonus += (kind === 'partner' ? 3 : 2.5) + ((base.get(`${x} ${y}`)?.score ?? 0) >= 6 ? 0.5 : 0);
-        reasons.push(`same ${kind}, ${displayName(tree.people[y])}`);
+        kin.push(`${kind} ${displayName(tree.people[y])}`);
       }
     }
     const total = score + Math.min(bonus, 9);
-    if (total >= POSSIBLE) out.push({ from: a.id, to: b.id, score: total, likely: total >= LIKELY, why: reasons });
+    if (total >= POSSIBLE) out.push({ from: a.id, to: b.id, score: total, likely: total >= LIKELY, why, kin });
   }
 
   // One person can only be one other person, so the best pairs go first.

@@ -18,7 +18,7 @@ import { Overview, openQuestions } from './Overview';
 import { go, useRoute, type View } from './route';
 import { Search } from './Search';
 import { Sheets } from './Sheets';
-import { openSheet, showSearch, usePhone, useUi, useWide } from './ui';
+import { dropOldOffers, openSheet, showSearch, usePhone, useUi, useWide } from './ui';
 
 const DocumentsView = lazy(() => import('../docs/DocumentsView'));
 const TimelineView = lazy(() => import('../views/TimelineView'));
@@ -38,13 +38,14 @@ const TABS: { view: View; label: string; icon: Icon }[] = [
 ];
 
 export function App() {
-  const { tree } = useStore();
+  const { tree, step } = useStore();
   const { view, person, peek, doc } = useRoute();
   const phone = usePhone();
   const wide = useWide();
   const { search } = useUi();
   useLocateEverything();
   useShortcuts();
+  useEffect(() => dropOldOffers(step), [step]);
   useEffect(() => {
     document.title = tree.meta.tree.title;
   }, [tree.meta.tree.title]);
