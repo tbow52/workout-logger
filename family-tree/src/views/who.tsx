@@ -1,4 +1,4 @@
-import { ancestorDepths, indexOf, type Line } from '../model/kinship';
+import { ancestorDepths, indexOf, isDoubtful, type Line } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useTree } from '../store/store';
@@ -19,12 +19,13 @@ export function chooser(tree: Tree, who: Who): (id: ID) => boolean {
 }
 
 /** The grandparent each line runs through, or their place in the family when the name isn't known. */
-export function lineNames(tree: Tree): string[] {
+export function lineNames(tree: Tree, markDoubt = false): string[] {
   const { lineOf } = indexOf(tree);
+  const root = tree.meta.tree.rootId!;
   const names = ["Father's father", "Father's mother", "Mother's father", "Mother's mother"];
-  for (const [id, d] of ancestorDepths(tree, tree.meta.tree.rootId!)) {
+  for (const [id, d] of ancestorDepths(tree, root)) {
     const l = lineOf.get(id);
-    if (d === 2 && typeof l === 'number') names[l] = displayName(tree.people[id]);
+    if (d === 2 && typeof l === 'number') names[l] = displayName(tree.people[id]) + (markDoubt && isDoubtful(tree, root, id) ? '?' : '');
   }
   return names;
 }
@@ -44,6 +45,6 @@ export function WhoPick({ id, value, onChange, quiet }: { id: string; value: Who
 
 /** What the four colors stand for. */
 export function LineKey() {
-  const names = lineNames(useTree());
+  const names = lineNames(useTree(), true);
   return <ul className="line-key" aria-label="Family lines">{names.map((n, i) => <li key={i}><i className="dot" style={{ background: STRONG[i] }} />{n}</li>)}</ul>;
 }

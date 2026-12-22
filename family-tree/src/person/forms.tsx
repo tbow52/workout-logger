@@ -198,7 +198,7 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
 
 const KindInput = ({ value, onChange }: { value: ChildKind; onChange: (k: ChildKind) => void }) => (
   <Field label="Parent and child by">
-    <select value={value} onChange={(e) => onChange(e.target.value as ChildKind)}>
+    <select id="parent-kind" value={value} onChange={(e) => onChange(e.target.value as ChildKind)}>
       <option value="birth">Birth</option><option value="adopted">Adoption</option><option value="foster">Fostering</option><option value="step">A later marriage (step)</option>
     </select>
   </Field>
@@ -354,7 +354,7 @@ export function CiteInput({ value, onChange }: { value: Citation[]; onChange: (c
       {value.map((c, i) => (
         <div key={c.docId} className="cite-row">
           <span>{tree.docs[c.docId]?.title ?? 'Removed document'}</span>
-          <input type="text" aria-label="Page or entry" placeholder="Page or entry" value={c.page ?? ''} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, ...(e.target.value ? { page: e.target.value } : { page: undefined }) } : x)).map(dropEmpty))} />
+          <input id={`cite-page-${c.docId}`} type="text" aria-label="Page or entry" placeholder="Page or entry" value={c.page ?? ''} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, ...(e.target.value ? { page: e.target.value } : { page: undefined }) } : x)).map(dropEmpty))} />
           <IconButton label="Remove this document" icon={Unlink} size={17} onClick={() => onChange(value.filter((_, j) => j !== i))} />
         </div>
       ))}

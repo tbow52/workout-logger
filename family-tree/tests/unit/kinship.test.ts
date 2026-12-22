@@ -43,6 +43,20 @@ describe('relationships', () => {
   ])('%s', (id, label) => expect(relationship(t, 'me', id)).toBe(label));
 
   it('says so when someone is not connected', () => expect(relationLabel(t, 'stranger')).toBe('not linked to you yet'));
+  it('says maybe when a relation rests on a link nobody has confirmed', () => {
+    const x = threeGenerations();
+    person(x, 'mff', 'Otto/Moss', 'M');
+    person(x, 'aunt', 'Greta/Moss', 'F');
+    person(x, 'bro', 'Kim/Hale', 'M');
+    family(x, 'f4', ['mff'], ['mf']);
+    x.families.f3.children.push({ id: 'aunt' });
+    x.families.f1.children.push({ id: 'bro', unsure: ['dad'] });
+    expect(['mm', 'mf', 'mff', 'aunt', 'bro', 'dad', 'me'].map((id) => relationLabel(x, id))).toEqual([
+      'your grandmother', 'maybe your grandfather', 'maybe your great-grandfather', 'your aunt', 'your brother', 'your father', 'you',
+    ]);
+    x.families.f3.children[0].unsure = undefined;
+    expect(relationLabel({ ...x }, 'mff')).toBe('your great-grandfather');
+  });
   it('marks half siblings', () => expect(siblingsOf(t, 'me')).toEqual([{ id: 'half', half: true }]));
 
   it('gives each relative the colour of their grandparent line', () => {

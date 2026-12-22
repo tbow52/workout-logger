@@ -194,7 +194,7 @@ function Working({ job }: { job: NonNullable<ReturnType<typeof useReading>> }) {
     <div className="unread" role="status">
       <h2>{job.total > 1 ? `Reading page ${job.total - job.todo.length + 1} of ${job.total}` : 'Reading this page'}</h2>
       <p>{job.via === 'claude' ? 'Claude is working through the writing. Dense or faded pages take longest.' : 'Recognizing printed text in this browser.'}</p>
-      <p className="quiet" aria-hidden>{s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`}</p>
+      <p className="quiet" aria-hidden>{s < 60 ? plural(s, 'second') : `${Math.floor(s / 60)} min ${s % 60} s`}</p>
       <div className="row"><Button icon={Square} onClick={stopReading}>Stop</Button></div>
     </div>
   );

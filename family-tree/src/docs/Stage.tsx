@@ -78,7 +78,7 @@ export function Stage({ doc, file, page, title }: { doc: Doc; file: number; page
             <img src={url} alt="" draggable={false} style={{ width: sw, height: sh, left: (area.w - sw) / 2, top: (area.h - sh) / 2, transform: `rotate(${turn}deg)` }} />
           )}
         </div>
-        {!url && <p className="stage-say quiet">{failed ? <><FileText size={28} aria-hidden /> {failed}</> : 'Opening…'}</p>}
+        {!url && <p className={`stage-say quiet ${failed ? '' : 'soon'}`}>{failed ? <><FileText size={28} aria-hidden /> {failed}</> : 'Opening…'}</p>}
       </div>
       {url && (
         <div className="stage-tools">

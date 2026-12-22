@@ -33,6 +33,8 @@ export interface Index {
   lineOf: Map<ID, Line>;
   /** Relations to the root, kept once worked out. */
   relations: Map<ID, string>;
+  /** The tree without its unsure parent links. Null when it has none. */
+  firm?: Tree | null;
 }
 
 /**
@@ -48,10 +50,16 @@ const push = <V>(map: Map<ID, V[]>, key: ID, value: V) => {
   else map.set(key, [value]);
 };
 
-let cached: { tree: Tree; index: Index } | undefined;
+const indexes = new WeakMap<Tree, Index>();
+let last: { tree: Tree; index: Index } | undefined;
 
 export function indexOf(tree: Tree): Index {
-  if (cached?.tree === tree) return cached.index;
+  if (last?.tree === tree) return last.index;
+  const have = indexes.get(tree);
+  if (have) {
+    last = { tree, index: have };
+    return have;
+  }
   const parentFamilies = new Map<ID, ID[]>();
   const partnerFamilies = new Map<ID, ID[]>();
   for (const f of Object.values(tree.families)) {
@@ -76,7 +84,8 @@ export function indexOf(tree: Tree): Index {
   const storiesOf = new Map<ID, Story[]>();
   for (const s of Object.values(tree.stories)) for (const p of new Set(s.people)) push(storiesOf, p, s);
   const index: Index = { parentFamilies, partnerFamilies, docsOf, storiesOf, lineOf: new Map(), relations: new Map() };
-  cached = { tree, index };
+  last = { tree, index };
+  indexes.set(tree, index);
   index.lineOf = findLines(tree, index);
   return index;
 }
@@ -380,7 +389,37 @@ function bloodRelation(tree: Tree, fromId: ID, toId: ID): string | undefined {
   return `${ordinal(degree)} cousin${times}`;
 }
 
-/** "your grandfather", "you", or an honest "not linked to you yet". */
+/** The tree with only the parent links people are sure of, or null when no link is in doubt. */
+export function firmTree(tree: Tree): Tree | null {
+  const index = indexOf(tree);
+  return (index.firm ??= withoutDoubts(tree));
+}
+
+function withoutDoubts(tree: Tree): Tree | null {
+  const families: Record<ID, Family> = {};
+  let any = false;
+  for (const f of Object.values(tree.families)) {
+    const doubted = f.children.filter((c) => c.unsure?.length);
+    families[f.id] = doubted.length ? { ...f, children: f.children.filter((c) => !c.unsure?.length) } : f;
+    for (const { unsure, ...c } of doubted) {
+      any = true;
+      const id = `${f.id} ${c.id}`;
+      families[id] = { ...f, id, partners: f.partners.filter((p) => !unsure!.includes(p)), children: [c], events: [] };
+    }
+  }
+  return any ? { ...tree, families } : null;
+}
+
+/** Whether how two people are related rests on a parent link nobody has confirmed. */
+export function isDoubtful(tree: Tree, fromId: ID, toId: ID): boolean {
+  const firm = firmTree(tree);
+  if (!firm) return false;
+  // With one parent in doubt, a brother or sister still shares the other one.
+  const plain = (from: Tree) => relationship(from, fromId, toId)?.replace('half-', '');
+  return plain(firm) !== plain(tree);
+}
+
+/** "your grandfather", "maybe your grandfather", "you", or an honest "not linked to you yet". */
 export function relationLabel(tree: Tree, toId: ID): string {
   const root = tree.meta.tree.rootId;
   if (!root) return '';
@@ -388,7 +427,7 @@ export function relationLabel(tree: Tree, toId: ID): string {
   let label = relations.get(toId);
   if (label === undefined) {
     const r = relationship(tree, root, toId);
-    label = !r ? 'not linked to you yet' : r === 'you' || r.startsWith('your ') ? r : `your ${r}`;
+    label = !r ? 'not linked to you yet' : r === 'you' ? r : `${isDoubtful(tree, root, toId) ? 'maybe ' : ''}${r.startsWith('your ') ? '' : 'your '}${r}`;
     relations.set(toId, label);
   }
   return label;

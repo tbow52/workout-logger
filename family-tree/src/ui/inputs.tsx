@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { formatDate, parseDate } from '../model/dates';
 import { displayName, fold, words } from '../model/names';
-import { lifespan, relationship } from '../model/kinship';
+import { lifespan, relationLabel } from '../model/kinship';
 import type { DateValue, ID, Place, Tree } from '../model/types';
 import { places, type PlaceHit } from '../places';
 import { useTree } from '../store/store';
@@ -164,8 +164,7 @@ export function findPeople(tree: Tree, text: string, limit = 8, skip: ID[] = [])
 
 export function personChoice(tree: Tree, id: ID): Choice<ID> {
   const p = tree.people[id];
-  const root = tree.meta.tree.rootId;
-  const more = [lifespan(p), root && relationship(tree, root, id)].filter(Boolean).join(' · ');
+  const more = [lifespan(p), relationLabel(tree, id)].filter(Boolean).join(' · ');
   return { key: id, value: id, label: <span className="with-avatar"><Avatar id={id} size={28} />{displayName(p)}</span>, hint: more };
 }
 

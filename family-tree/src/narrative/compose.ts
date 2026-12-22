@@ -1,12 +1,12 @@
 import { dateInSentence, daysBetween, formatDate, yearOf, yearsBetween } from '../model/dates';
 import { eventLabel } from '../model/events';
 import {
-  ancestorDepths, birthLike, birthOf, childrenOf, deathLike, deathOf, eventsOf, indexOf, livingState, parentRefs, parentsOf, partnersOf,
-  placeName, relationship, siblingsOf, type PlacedEvent,
+  ancestorDepths, birthLike, birthOf, childrenOf, deathLike, deathOf, eventsOf, firmTree, indexOf, livingState, parentRefs, parentsOf, partnersOf,
+  isDoubtful, isUnsureLink, placeName, relationship, siblingsOf, type PlacedEvent,
 } from '../model/kinship';
 import { birthName, displayName, firstName, fullName } from '../model/names';
 import { asA, lowerFirst } from '../model/phrases';
-import type { EventType, ID, LifeEvent, Tree } from '../model/types';
+import type { EventType, ID, LifeEvent, Person, Tree } from '../model/types';
 
 /**
  * Turns recorded facts into sentences. Nothing here is guessed: a sentence appears only when the fact
@@ -124,14 +124,24 @@ export function composeLife(tree: Tree, id: ID): string[] {
 
   // Couples without a dated wedding, and children.
   const wed = new Set(between.filter((b) => b.familyId && b.event.type === 'marriage').map((b) => b.familyId));
+  const names = (kids: ID[]) => `${list(kids.slice(0, 12).map((c) => firstName(tree.people[c])))}${kids.length > 12 ? ` and ${kids.length - 12} more` : ''}`;
+  const had = (kids: ID[]) => `had ${kids.length === 1 ? 'one known child' : `${count(kids.length)} known children`}, ${names(kids)}.`;
+  const maybe = (who: string, parent: Person, kids: ID[]) => `${who} may be the ${parent.sex === 'M' ? 'father' : parent.sex === 'F' ? 'mother' : 'parent'} of ${names(kids)}, but no record shows it yet.`;
   for (const { id: other, familyId } of partnersOf(tree, id)) {
-    const kids = tree.families[familyId].children.filter((c) => tree.people[c.id]).map((c) => firstName(tree.people[c.id]));
+    const all = tree.families[familyId].children.filter((c) => tree.people[c.id]);
+    const pick = (test: (doubted: ID[]) => boolean) => all.filter((c) => test(c.unsure ?? [])).map((c) => c.id);
+    const theirs = pick((d) => !d.includes(id) && !d.includes(other)), mine = pick((d) => !d.includes(id) && d.includes(other)), perhaps = pick((d) => d.includes(id));
     const spouse = displayName(tree.people[other]);
-    if (kids.length) middle.push(`${wed.has(familyId) ? `${name} and ${firstName(tree.people[other])}` : `${name} and ${spouse}`} had ${kids.length === 1 ? 'one known child' : `${count(kids.length)} known children`}, ${list(kids.slice(0, 12))}${kids.length > 12 ? ` and ${kids.length - 12} more` : ''}.`);
-    else if (!wed.has(familyId)) middle.push(`${name}'s partner was ${spouse}.`);
+    if (theirs.length) middle.push(`${name} and ${wed.has(familyId) ? firstName(tree.people[other]) : spouse} ${had(theirs)}`);
+    if (mine.length) middle.push(`${name} ${theirs.length ? 'also ' : ''}${had(mine)}`, maybe(spouse, tree.people[other], mine));
+    if (perhaps.length) middle.push(maybe(name, p, perhaps));
+    // Two people entered only as a child's parents, one of them in doubt, may never have been a couple.
+    if (!all.length && !wed.has(familyId)) middle.push(`${name}'s partner was ${spouse}.`);
   }
   const alone = childrenOf(tree, id).filter((c) => parentRefs(tree, c).length === 1);
-  if (alone.length) middle.push(`${name} had ${alone.length === 1 ? 'a child' : 'children'} whose other parent isn't recorded: ${list(alone.map((c) => firstName(tree.people[c])))}.`);
+  const known = alone.filter((c) => !isUnsureLink(tree, c, id)), guessed = alone.filter((c) => isUnsureLink(tree, c, id));
+  if (known.length) middle.push(`${name} had ${known.length === 1 ? 'a child' : 'children'} whose other parent isn't recorded: ${names(known)}.`);
+  if (guessed.length) middle.push(maybe(name, p, guessed));
 
   // Death and burial.
   const died = deathOf(p), rest = p.events.find((e) => e.type === 'burial' || e.type === 'cremation');
@@ -147,6 +157,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
 
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const count = (n: number) => NUMBER[n] ?? String(n);
+const sentenceCount = (n: number) => count(n)[0].toUpperCase() + count(n).slice(1);
 export const list = (names: string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
@@ -196,7 +207,11 @@ export function composeLine(tree: Tree, ancestor: ID): string[] {
   const deepest = Math.max(...depths.values());
   const dated = others.map((x) => ({ x, y: yearOf(birthLike(tree.people[x])?.date) })).filter((o) => o.y !== undefined).sort((a, b) => a.y! - b.y!);
   const first = dated[0];
-  let lead = `${count(others.length)[0].toUpperCase()}${count(others.length).slice(1)} ${others.length === 1 ? 'ancestor' : 'ancestors'} of ${displayName(p)} ${others.length === 1 ? 'is' : 'are'} known, over ${count(deepest)} ${deepest === 1 ? 'generation' : 'generations'}.`;
+  let lead = `${sentenceCount(others.length)} ${others.length === 1 ? 'ancestor' : 'ancestors'} of ${displayName(p)} ${others.length === 1 ? 'is' : 'are'} known, over ${count(deepest)} ${deepest === 1 ? 'generation' : 'generations'}.`;
+  const firm = firmTree(tree);
+  const firmly = firm && ancestorDepths(firm, ancestor);
+  const shaky = firmly ? others.filter((x) => !firmly.has(x)).length : 0;
+  if (shaky) lead += others.length === 1 ? " That link isn't confirmed." : ` ${sentenceCount(shaky)} of them ${shaky === 1 ? 'rests' : 'rest'} on a parent link nobody has confirmed.`;
   if (first) {
     const e = birthLike(tree.people[first.x])!;
     const place = placeName(tree, e.placeId);
@@ -238,7 +253,7 @@ export function factsPrint(tree: Tree, id: ID): string {
   const s = JSON.stringify([
     tree.people[id]?.names, eventsOf(tree, id).map(({ event: e }) => [e.type, e.label, e.date, placeName(tree, e.placeId), e.detail, e.note, e.unsure]),
     parentRefs(tree, id).map((r) => [displayName(tree.people[r.id]), r.kind, r.unsure]), partnersOf(tree, id).map((x) => displayName(tree.people[x.id])),
-    childrenOf(tree, id).map((x) => displayName(tree.people[x])), indexOf(tree).storiesOf.get(id)?.map((x) => x.text), tree.people[id]?.notes?.map((n) => n.text),
+    childrenOf(tree, id).map((x) => [displayName(tree.people[x]), isUnsureLink(tree, x, id)]), indexOf(tree).storiesOf.get(id)?.map((x) => x.text), tree.people[id]?.notes?.map((n) => n.text),
   ]);
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
@@ -251,11 +266,11 @@ export function factSheet(tree: Tree, id: ID): string {
   const root = tree.meta.tree.rootId;
   const lines = [`Name: ${displayName(p)}`];
   for (const n of p.names.slice(1)) lines.push(`Also known as: ${fullName(n)}${n.kind ? ` (${n.kind} name)` : ''}${n.unsure ? ' [NOT CONFIRMED]' : ''}`);
-  if (root && root !== id) lines.push(`Relation to ${displayName(tree.people[root])}: ${relationship(tree, root, id) ?? 'not known'}`);
+  if (root && root !== id) lines.push(`Relation to ${displayName(tree.people[root])}: ${relationship(tree, root, id) ?? 'not known'}${isDoubtful(tree, root, id) ? ' [NOT CONFIRMED]' : ''}`);
   for (const r of parentRefs(tree, id)) lines.push(`Parent: ${displayName(tree.people[r.id])}${r.kind !== 'birth' ? ` (${r.kind})` : ''}${r.unsure ? ' [NOT CONFIRMED]' : ''}`);
   for (const s of siblingsOf(tree, id)) lines.push(`${s.half ? 'Half-sibling' : 'Sibling'}: ${displayName(tree.people[s.id])}`);
   for (const x of partnersOf(tree, id)) lines.push(`Partner: ${displayName(tree.people[x.id])}`);
-  for (const c of childrenOf(tree, id)) lines.push(`Child: ${displayName(tree.people[c])}, ${formatDate(birthLike(tree.people[c])?.date) || 'birth date not known'}`);
+  for (const c of childrenOf(tree, id)) lines.push(`Child: ${displayName(tree.people[c])}, ${formatDate(birthLike(tree.people[c])?.date) || 'birth date not known'}${isUnsureLink(tree, c, id) ? ' [NOT CONFIRMED]' : ''}`);
   for (const { event: e } of eventsOf(tree, id)) {
     lines.push(`${eventLabel(e)}: ${[formatDate(e.date) || 'date not known', placeName(tree, e.placeId), e.detail, e.note].filter(Boolean).join('; ')}${e.unsure ? ' [NOT CONFIRMED]' : ''}`);
   }

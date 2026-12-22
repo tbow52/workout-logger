@@ -18,7 +18,7 @@ import { newId, nowIso, type EventType, type ID, type Person, type Question, typ
 import { composeLife, factsPrint, missingFacts } from '../narrative/compose';
 import { store, useTree } from '../store/store';
 import { lineFill } from '../theme';
-import { Avatar, Button, canEdit, Empty, IconButton, Menu, openPerson, plural, Dots } from '../ui/kit';
+import { Avatar, Button, canEdit, Empty, IconButton, Menu, openPerson, Dots } from '../ui/kit';
 import { DocThumb } from '../docs/DocThumb';
 import { save } from './forms';
 import { MiniFan } from './MiniFan';
@@ -333,6 +333,12 @@ export function StoryCard({ s }: { s: Story }) {
   );
 }
 
+const proofSummary = (all: number, bare: string[]): string => {
+  if (!bare.length) return all === 1 ? 'The one fact here is backed by a document.' : 'Every fact here is backed by a document.';
+  if (bare.length === all) return all === 1 ? `The one fact here, ${bare[0]}, has no document yet.` : `None of the ${all} facts here has a document yet.`;
+  return `${bare.length} of ${all} facts ${bare.length === 1 ? 'has' : 'have'} no document yet: ${[...new Set(bare)].slice(0, 5).join(', ')}.`;
+};
+
 function Sources({ p }: { p: Person }) {
   const tree = useTree();
   const docs = indexOf(tree).docsOf.get(p.id) ?? [];
@@ -369,7 +375,7 @@ function Sources({ p }: { p: Person }) {
         </ul>
       ) : <Empty title={`No documents for ${firstName(p)} yet`}>Certificates, census pages, letters, photos. Each one can back up facts on this profile.</Empty>}
       {add}
-      {facts.length > 0 && <p className="quiet">{bare.length ? `${plural(bare.length, 'fact')} of ${facts.length} without a document: ${[...new Set(bare.map((b) => eventLabel(b.event).toLowerCase()))].slice(0, 5).join(', ')}.` : 'Every fact here is backed by a document.'}</p>}
+      {facts.length > 0 && <p className="quiet">{proofSummary(facts.length, bare.map((b) => eventLabel(b.event).toLowerCase()))}</p>}
     </>
   );
 }

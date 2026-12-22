@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeLife, composeLine } from '../../src/narrative/compose';
+import { composeLife, composeLine, factSheet } from '../../src/narrative/compose';
 import { findIssues } from '../../src/model/checks';
 import { parseDate } from '../../src/model/dates';
 import { emptyTree } from '../../src/model/types';
@@ -17,6 +17,15 @@ describe('life stories from facts', () => {
     const text = composeLife(threeGenerations(), 'mom').join(' ');
     expect(text).toContain("Viktor Moss may be Anna's father, but no record shows it yet.");
     expect(text).not.toContain('to Selma Moss and Viktor Moss');
+  });
+  it('never states a doubtful parent as fact, whoever the story is about', () => {
+    const t = threeGenerations();
+    expect(composeLife(t, 'mf').join(' ')).toBe("Viktor Moss's birth isn't recorded yet. Viktor may be the father of Anna, but no record shows it yet.");
+    expect(composeLife(t, 'mm').join(' ')).toContain('Selma had one known child, Anna. Viktor Moss may be the father of Anna, but no record shows it yet.');
+    person(t, 'aunt', 'Greta/Moss', 'F');
+    t.families.f3.children.push({ id: 'aunt' });
+    expect(composeLife({ ...t }, 'mm').join(' ')).toContain('Selma and Viktor Moss had one known child, Greta. Selma also had one known child, Anna. Viktor Moss may be');
+    expect(factSheet(t, 'mf')).toContain('Child: Anna Hale, 1952 [NOT CONFIRMED]');
   });
   it('joins a birth and baptism, and names a place once', () => {
     const t = emptyTree();
@@ -43,6 +52,7 @@ describe('life stories from facts', () => {
     const [lead, , gap] = composeLine(threeGenerations(), 'dad');
     expect(lead).toBe('Two ancestors of Peter Hale are known, over one generation. The earliest with a date is Lars Hale, born in 1920.');
     expect(gap ?? '').toBe('');
+    expect(composeLine(threeGenerations(), 'mom')[0]).toBe('Two ancestors of Anna Hale are known, over one generation. One of them rests on a parent link nobody has confirmed.');
   });
 });
 
