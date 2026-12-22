@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { ancestorDepths, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf } from '../../src/model/kinship';
+import { fold, givenNamesMatch, parseName } from '../../src/model/names';
+import { parseDate } from '../../src/model/dates';
+import { family, person, threeGenerations } from './helpers';
+
+describe('relationships', () => {
+  const t = threeGenerations();
+  person(t, 'gg', 'Olof/Hale', 'M');
+  person(t, 'ggg', 'Nils/Hale', 'M');
+  person(t, 'gggg', 'Sven/Hale', 'M');
+  person(t, 'uncle', 'Tom/Hale', 'M');
+  person(t, 'aunt', 'Rita/Hale', 'F');
+  person(t, 'cousin', 'Mia/Hale', 'F');
+  person(t, 'cousinKid', 'Leo/Hale', 'M');
+  person(t, 'greatAunt', 'Ida/Hale', 'F');
+  person(t, 'second', 'Kai/Berg', 'M');
+  person(t, 'half', 'Eva/Hale', 'F');
+  person(t, 'dadsEx', 'Una/Hale', 'F');
+  person(t, 'kid', 'Bo/Hale', 'M');
+  person(t, 'grandkid', 'Pia/Hale', 'F');
+  person(t, 'stranger', 'Xi/Other');
+  family(t, 'f4', ['gg'], ['ff', 'greatAunt']);
+  family(t, 'f5', ['ggg'], ['gg']);
+  family(t, 'f6', ['gggg'], ['ggg']);
+  t.families.f2.children.push({ id: 'uncle' });
+  family(t, 'f7', ['uncle', 'aunt'], ['cousin']);
+  family(t, 'f8', ['cousin'], ['cousinKid']);
+  family(t, 'f9', ['greatAunt'], ['secondParent']);
+  person(t, 'secondParent', 'Jo/Berg', 'F');
+  family(t, 'f10', ['secondParent'], ['second']);
+  family(t, 'f11', ['dad', 'dadsEx'], ['half']);
+  family(t, 'f12', ['me'], ['kid']);
+  family(t, 'f13', ['kid'], ['grandkid']);
+
+  it.each([
+    ['me', 'you'], ['dad', 'father'], ['mm', 'grandmother'], ['gg', 'great-grandfather'],
+    ['ggg', '2nd great-grandfather'], ['gggg', '3rd great-grandfather'], ['uncle', 'uncle'],
+    ['aunt', 'wife of your uncle'], ['cousin', '1st cousin'], ['cousinKid', '1st cousin once removed'],
+    ['greatAunt', 'great-aunt'], ['secondParent', '1st cousin once removed'], ['second', '2nd cousin'],
+    ['half', 'half-sister'], ['kid', 'son'], ['grandkid', 'granddaughter'], ['dadsEx', 'wife of your father'],
+    ['stranger', undefined],
+  ])('%s', (id, label) => expect(relationship(t, 'me', id)).toBe(label));
+
+  it('says so when someone is not connected', () => expect(relationLabel(t, 'stranger')).toBe('not linked to you yet'));
+  it('marks half siblings', () => expect(siblingsOf(t, 'me')).toEqual([{ id: 'half', half: true }]));
+
+  it('gives each relative the colour of their grandparent line', () => {
+    const { lineOf } = indexOf(t);
+    expect(lineOf.get('me')).toBe('self');
+    expect(lineOf.get('dad')).toBe('f');
+    expect([lineOf.get('ff'), lineOf.get('gggg'), lineOf.get('second')]).toEqual([0, 0, 0]);
+    expect(lineOf.get('fm')).toBe(1);
+    expect([lineOf.get('mf'), lineOf.get('mm')]).toEqual([2, 3]);
+    expect([lineOf.get('uncle'), lineOf.get('cousin')]).toEqual(['f', 'f']);
+    expect(lineOf.get('stranger')).toBeUndefined();
+  });
+});
+
+describe('parents', () => {
+  it('puts parents by sex, whatever order they were entered in, and keeps doubt', () => {
+    const p = parentsOf(threeGenerations(), 'mom');
+    expect(p.father).toMatchObject({ id: 'mf', unsure: true });
+    expect(p.mother).toMatchObject({ id: 'mm', unsure: false });
+  });
+
+  it('follows birth parents before adoptive ones', () => {
+    const t = threeGenerations();
+    person(t, 'a1', 'Ada/Pike', 'F');
+    t.families = { fa: { id: 'fa', partners: ['a1'], children: [{ id: 'me', kinds: { a1: 'adopted' } }], events: [] }, ...t.families };
+    expect(parentsOf({ ...t }, 'me').father?.id).toBe('dad');
+    expect(relationship({ ...t }, 'me', 'a1')).toBe('adoptive mother');
+  });
+
+  it('survives someone recorded as their own ancestor', () => {
+    const t = threeGenerations();
+    family(t, 'loop', ['me'], ['ff']);
+    expect(ancestorDepths({ ...t }, 'me').get('ff')).toBe(2);
+    expect(relationship({ ...t }, 'me', 'gone')).toBeUndefined();
+  });
+});
+
+describe('lives', () => {
+  it('never assumes a death without evidence', () => {
+    const t = threeGenerations();
+    expect(livingState(t.people.dad)).toBe('unknown');
+    expect(livingState(t.people.ff)).toBe('no');
+    expect(livingState(person(t, 'old', 'Old/One', 'U', { birth: '1840' }))).toBe('no');
+    expect(lifespan(t.people.ff)).toBe('1920–1990');
+    expect(lifespan(t.people.dad)).toBe('born 1950');
+    expect(lifespan(t.people.mf)).toBe('');
+  });
+
+  it('orders a life sensibly when dates are vague or missing', () => {
+    const t = threeGenerations();
+    const p = person(t, 'x', 'X/Y');
+    p.events = [
+      { id: '1', type: 'death', date: parseDate('1900') },
+      { id: '2', type: 'burial', date: parseDate('3 MAR 1900') },
+      { id: '3', type: 'occupation' },
+      { id: '4', type: 'birth' },
+      { id: '5', type: 'baptism', date: parseDate('1850') },
+    ];
+    t.families.fx = { id: 'fx', partners: ['x', 'mm'], children: [], events: [{ id: '6', type: 'marriage', date: parseDate('1875') }] };
+    expect(eventsOf({ ...t }, 'x').map((e) => e.event.type)).toEqual(['birth', 'baptism', 'marriage', 'death', 'burial', 'occupation']);
+  });
+
+  it('lists children by birth, undated ones in the order entered', () => {
+    const t = threeGenerations();
+    person(t, 'c1', 'C1/H', 'U', { birth: '1980' });
+    person(t, 'c2', 'C2/H', 'U', { birth: '1975' });
+    person(t, 'c3', 'C3/H');
+    person(t, 'c4', 'C4/H');
+    family(t, 'fk', ['me'], ['c3', 'c1', 'c4', 'c2']);
+    expect(childrenOf({ ...t }, 'me')).toEqual(['c2', 'c1', 'c3', 'c4']);
+  });
+});
+
+describe('names', () => {
+  it('compares names across accents, nicknames and languages', () => {
+    expect(fold('Dvořák Łódź Müßig')).toBe('dvorak lodz mussig');
+    expect(givenNamesMatch('larry', 'lawrence')).toBe(true);
+    expect(givenNamesMatch('frantisek', 'frank')).toBe(true);
+    expect(givenNamesMatch('j', 'john')).toBe(true);
+    expect(givenNamesMatch('karen', 'karl')).toBe(false);
+  });
+  it('splits typed names', () => {
+    expect(parseName('Anna Maria van der Berg')).toEqual({ given: 'Anna Maria', surname: 'van der Berg' });
+    expect(parseName('John /Smith/ Jr.')).toEqual({ given: 'John', surname: 'Smith', suffix: 'Jr.' });
+    expect(parseName('John Smith III')).toEqual({ given: 'John', surname: 'Smith', suffix: 'III' });
+    expect(parseName('Karin')).toEqual({ given: 'Karin' });
+  });
+});

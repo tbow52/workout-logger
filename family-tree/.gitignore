@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-page/
+test-results/
+playwright-report/
+
+# Your family's data never goes into git. This repository may be public.
+private/
+*.ged
+*.gedcom
+*.zip
+!tests/fixtures/*.ged
+.env*

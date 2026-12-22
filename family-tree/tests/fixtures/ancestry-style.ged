@@ -1,0 +1,112 @@
+0 HEAD
+1 SUBM @SUBM1@
+1 SOUR Ancestry.com Family Trees
+2 VERS (2026.1)
+2 _TREE Hale Family Tree
+2 NAME Ancestry.com Member Trees
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @SUBM1@ SUBM
+1 NAME Someone
+0 @I1@ INDI
+1 NAME Robin /Hale/
+2 GIVN Robin
+2 SURN Hale
+1 FAMC @F1@
+0 @I2@ INDI
+1 NAME Peter James /Hale/
+1 SEX M
+1 BIRT
+2 DATE 4 Jun 1950
+2 PLAC Clarkson, Colfax, Nebraska, USA
+2 SOUR @S1@
+3 PAGE Year: 1950; Census Place: Clarkson, Colfax, Nebraska; Page: 4
+3 _APID 1,62308::12345
+3 QUAY 2
+1 RESI Marital Status: Single; Relation to Head: Son
+2 DATE 1960
+2 PLAC Omaha, Douglas, Nebraska, USA
+1 SSN 123-45-6789
+1 FAMC @F2@
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Anna /Moss/
+1 SEX F
+1 BIRT
+2 DATE ABT 1952
+1 FAMC @F3@
+1 FAMS @F1@
+0 @I4@ INDI
+1 NAME Lars Erik /Hale/
+1 SEX M
+1 BIRT
+2 DATE BET 1919 AND 1921
+2 PLAC , , Småland, Sweden
+1 DEAT Y
+1 _MILT WWII, U.S. Army
+2 DATE FROM 1942 TO 1945
+1 OBJE @O1@
+1 FAMS @F2@
+1 BAPL
+2 DATE 1 JAN 1985
+1 NOTE He never spoke about the war, but kept a box of letters in the ba
+2 CONC rn until 1980.
+2 CONT Second line with an @@ sign.
+0 @I5@ INDI
+1 NAME Karin Marie /Lind/
+2 SOUR @S1@
+3 PAGE Baptism 12
+1 NAME Karin /Hale/
+2 TYPE married
+1 SEX F
+1 FAMS @F2@
+1 _WEIRD something only this program knows
+2 DATE 1930
+0 @I6@ INDI
+1 NAME Viktor "Vic" /Moss/ Jr.
+1 SEX M
+1 EVEN
+2 TYPE Arrival
+2 DATE 12 MAR 1921
+2 PLAC New York, New York, USA
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Selma //
+1 SEX F
+1 FAMS @F3@
+0 @I8@ INDI
+1 NAME Ida /Hale/
+1 SEX F
+1 FAMC @F2@
+2 PEDI adopted
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I3@
+1 CHIL @I1@
+1 MARR
+2 DATE 14 AUG 1975
+2 PLAC Omaha, Douglas, Nebraska, USA
+0 @F2@ FAM
+1 HUSB @I4@
+1 WIFE @I5@
+1 CHIL @I2@
+1 CHIL @I99@
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I7@
+1 CHIL @I3@
+2 _FREL Step
+2 _MREL Natural
+0 @S1@ SOUR
+1 TITL 1950 United States Federal Census
+1 AUTH National Archives
+1 REPO @R1@
+0 @R1@ REPO
+1 NAME Ancestry.com
+0 @O1@ OBJE
+1 FILE photos\Lars_Hale_1943.jpg
+2 FORM jpg
+2 TITL Lars in uniform
+0 TRLR
