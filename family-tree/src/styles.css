@@ -516,9 +516,9 @@ textarea.record{font:430 17px/1.55 var(--serif)}
 .time-row .what .link:hover,.time-row .what a:hover{text-decoration:underline}
 .time-row .what a{font-weight:600;text-decoration:none}
 .time-row small{display:block;overflow:hidden;color:var(--quiet);line-height:20px;text-overflow:ellipsis;white-space:nowrap}
-.time-row.columns{grid-template-columns:112px 16px minmax(0,44fr) minmax(0,36fr) minmax(0,20fr)}
-.time-row .where>span,.time-row .rel{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.time-row .rel{-webkit-line-clamp:1}
+.time-row.columns{grid-template-columns:112px 16px minmax(0,55fr) minmax(0,45fr) 226px}
+.time-row .where>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.time-row .rel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .time-row em{color:var(--quiet);font-style:normal}
 .time-row.world{cursor:default;background:none}
 .time-row.world svg{margin-top:4px}

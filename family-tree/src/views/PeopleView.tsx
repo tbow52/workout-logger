@@ -1,9 +1,9 @@
 import { UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRoute } from '../app/route';
-import { openSheet, usePhone } from '../app/ui';
+import { openSheet, useMedia, usePhone } from '../app/ui';
 import { dateKey, formatDate, yearLabel } from '../model/dates';
-import { ancestorDepths, birthLike, deathLike, indexOf, livingState, placeName, relationLabel, type Line } from '../model/kinship';
+import { ancestorDepths, birthLike, briefPlace, deathLike, indexOf, lifespan, livingState, placeName, relationLabel, type Line } from '../model/kinship';
 import { displayName, fold, words } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { missingFacts } from '../narrative/compose';
@@ -112,6 +112,7 @@ function cells(tree: Tree, id: ID) {
 function PersonRow({ id, at, phone, on, height }: { id: ID; at: number; phone: boolean; on: boolean; height: number }) {
   const tree = useTree();
   const c = cells(tree, id);
+  const roomy = useMedia('(min-width: 1400px)');
   const open = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('a')) e.preventDefault();
     openPerson(id);
@@ -120,9 +121,9 @@ function PersonRow({ id, at, phone, on, height }: { id: ID; at: number; phone: b
   return (
     <div role="row" aria-rowindex={at + 1} className={`people-row ${on ? 'on' : ''}`} style={{ height }} onClick={open}>
       {phone ? (
-        <span role="cell"><a href={`#people-p-${id}`}><Avatar id={id} size={42} /><span><b>{c.Name}</b><small>{[c.Relation, [c.Born && `born ${c.Born}`, c.Died && c.Died !== 'living' && `died ${c.Died}`].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</small></span></a></span>
+        <span role="cell"><a href={`#people-p-${id}`}><Avatar id={id} size={42} /><span><b>{c.Name}</b><small>{[c.Relation, lifespan(tree.people[id])].filter(Boolean).join(' · ')}</small></span></a></span>
       ) : (
-        <><span role="cell">{name}</span><span role="cell">{c.Relation}</span><span role="cell">{c.Born || '–'}</span><span role="cell">{c.Birthplace || '–'}</span><span role="cell">{c.Died || '–'}</span><span role="cell">{c.Documents === '0' ? '–' : c.Documents}</span></>
+        <><span role="cell">{name}</span><span role="cell">{c.Relation}</span><span role="cell">{c.Born || '–'}</span><span role="cell">{(roomy ? c.Birthplace : briefPlace(c.Birthplace)) || '–'}</span><span role="cell">{c.Died || '–'}</span><span role="cell">{c.Documents === '0' ? '–' : c.Documents}</span></>
       )}
     </div>
   );

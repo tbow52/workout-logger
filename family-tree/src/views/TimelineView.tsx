@@ -58,6 +58,9 @@ function NoDates({ filtered, onClear }: { filtered: boolean; onClear?: () => voi
 
 type Item = { type: 'head'; text: string; count: string; decade?: number } | { type: 'row'; row: Row };
 
+/** Room for "your 10th great-grandmother". */
+const RELATION = 226;
+
 function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) {
   const tree = useTree();
   const phone = usePhone();
@@ -81,15 +84,17 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
   }, [dated, undated, bins]);
 
   // Long names and places take a second line, so heights are worked out before anything is drawn.
-  const columns = width >= 780;
+  const columns = width >= 880;
   const heights = useMemo(() => {
-    const room = columns ? (width - 160) * 0.44 : Math.max(160, width - (phone ? 30 : 144));
+    // The same sums as .time-row.columns in the styles.
+    const shared = width - 176 - RELATION;
+    const room = columns ? shared * 0.55 : Math.max(160, width - (phone ? 30 : 144));
     return items.map((it) => {
       if (it.type === 'head') return 64;
       if (it.row.type === 'world') return columns ? 34 : 38;
       const words = `${it.row.type === 'event' ? it.row.people.map((p) => displayName(tree.people[p])).join(' and ') : ''} ${it.row.what}`;
       const lines = textWidth(words, 16, 600) > room ? 2 : 1;
-      if (columns) return Math.max(lines, textWidth([it.row.place, it.row.rest].filter(Boolean).join(' · '), 16) > (width - 160) * 0.36 ? 2 : 1) * 22 + 16;
+      if (columns) return Math.max(lines, textWidth([it.row.place, it.row.rest].filter(Boolean).join(' · '), 16) > shared * 0.45 ? 2 : 1) * 22 + 16;
       return 20 + 22 * lines + 20 * small(it.row, phone, it.row.about).length;
     });
   }, [items, width, columns, phone, tree]);

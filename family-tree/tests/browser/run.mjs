@@ -405,7 +405,7 @@ const checks = {
     return a;
   },
 
-  ...Object.fromEntries([[360, 740], [390, 844], [700, 900], [820, 1100], [1100, 800]].map(([w, h]) => [
+  ...Object.fromEntries([[360, 740], [390, 844], [700, 900], [820, 1100], [1080, 800], [1200, 700], [1400, 900]].map(([w, h]) => [
     `${w}px wide: every screen fits, is big enough to tap, and is large enough to read`, async () => {
       const problems = [];
       const a = await open({ w, h, hash: '#tree' });
@@ -441,6 +441,8 @@ function measure(touch) {
     const least = touch ? 40 : 24;
     if (r.height < least - 0.5 || r.width < least - 0.5) out.push(`${name(el)} is ${Math.round(r.width)} by ${Math.round(r.height)}`);
     if (r.right > innerWidth + 1 && !el.closest('.table, .time-lives, .scroll')) out.push(`${name(el)} runs off the right edge`);
+    const bar = el.closest('.toolbar, .viewer-bar, .list-head, .panel, .fan-view, header, dialog')?.getBoundingClientRect();
+    if (bar && r.right > bar.right + 1) out.push(`${name(el)} sticks out ${Math.round(r.right - bar.right)}px`);
     if (touch && el.matches('input, select, textarea') && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`${name(el)} makes iPhones zoom in`);
   }
   const small = new Set();
@@ -450,6 +452,10 @@ function measure(touch) {
     if (!walk.currentNode.data.trim() || !el || el.closest('script, style, .sr, svg, .avatar') || !seen(el)) continue;
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < 13) small.add(`${name(el)} is ${size}px`);
+    const s = getComputedStyle(el);
+    const cut = s.webkitLineClamp !== 'none' ? el.scrollHeight - el.clientHeight : s.textOverflow === 'ellipsis' ? el.scrollWidth - el.clientWidth : 0;
+    // The bar over a scan has one line. The whole title is under Details.
+    if (cut > 2 && !el.closest('.viewer-title')) small.add(`${name(el)} is cut off`);
   }
   return [...new Set([...out, ...small])].slice(0, 12);
 }

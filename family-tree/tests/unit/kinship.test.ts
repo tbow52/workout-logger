@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorDepths, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf } from '../../src/model/kinship';
+import { ancestorDepths, briefPlace, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf } from '../../src/model/kinship';
 import { fold, givenNamesMatch, parseName } from '../../src/model/names';
 import { parseDate } from '../../src/model/dates';
 import { family, person, threeGenerations } from './helpers';
@@ -114,6 +114,11 @@ describe('lives', () => {
     family(t, 'fk', ['me'], ['c3', 'c1', 'c4', 'c2']);
     expect(childrenOf({ ...t }, 'me')).toEqual(['c2', 'c1', 'c3', 'c4']);
   });
+});
+
+it('shortens a place to its town and state or country', () => {
+  expect(['Omaha, Douglas County, Nebraska', 'Omaha, Douglas, Nebraska, USA', 'Lund, Sweden', 'Omaha, USA', 'Sweden', ''].map(briefPlace))
+    .toEqual(['Omaha, Nebraska', 'Omaha, Nebraska', 'Lund, Sweden', 'Omaha, USA', 'Sweden', '']);
 });
 
 describe('names', () => {

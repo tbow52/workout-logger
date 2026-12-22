@@ -424,6 +424,12 @@ export function placeName(tree: Tree, id: ID | undefined): string {
 
 /** First part of a place, for tight spaces. */
 export const shortPlace = (name: string): string => name.split(',')[0].trim();
+/** The town with its state or country, for tight spots: "Omaha, Nebraska" from "Omaha, Douglas, Nebraska, USA". */
+export function briefPlace(name: string): string {
+  const parts = name.split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length > 2 && /^(usa|u\.s\.a?\.?|united states( of america)?)$/i.test(parts.at(-1)!)) parts.pop();
+  return parts.length > 2 ? `${parts[0]}, ${parts.at(-1)}` : parts.join(', ');
+}
 
 export function datedRange(events: { date?: DateValue }[]): [number, number] | undefined {
   const years = events.map((e) => yearOf(e.date)).filter((y): y is number => y !== undefined);

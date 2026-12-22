@@ -4,7 +4,7 @@ import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type
 import { ArrowLeft, ImageDown, List, Maximize, Minus, Plus, SlidersHorizontal, SunMedium } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { go, useRoute } from '../app/route';
-import { openSheet, toast, usePhone, usePref, useWide } from '../app/ui';
+import { openSheet, toast, useMedia, usePhone, usePref } from '../app/ui';
 import { saveFile } from '../files/save';
 import { indexOf, lifespan, placeName, birthLike, relationLabel } from '../model/kinship';
 import { displayName, firstName } from '../model/names';
@@ -61,10 +61,11 @@ export function FanView() {
 }
 
 function Toolbar({ prefs, setPrefs, gens, center }: { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number; center: ID }) {
-  const wide = useWide();
+  // From 1060 a panel sits beside the chart, which leaves the toolbar less room than the window suggests.
+  const roomy = useMedia('(min-width: 1400px)');
   return (
     <div className="toolbar">
-      {wide ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} /> : (
+      {roomy ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} /> : (
         <>
           <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} />
           <Button icon={SlidersHorizontal} onClick={() => openSheet({ type: 'chart' })}>Shape and colors</Button>
