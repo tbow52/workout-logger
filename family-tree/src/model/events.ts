@@ -87,7 +87,7 @@ const KIND_HINTS: [RegExp, DocKind][] = [
   [/parish|church|kirchenbuch|matrik/i, 'church'],
   [/newspaper|gazette|clipping|times|herald|tribune/i, 'newspaper'],
   [/letter|postcard|brief\b/i, 'letter'],
-  [/deed|land|homestead|plat/i, 'land'],
+  [/\b(?:deeds?|lands?|homestead|plats?)\b/i, 'land'],
   [/\bwill\b|probate|testament/i, 'will'],
   [/school|yearbook|diploma|college|university/i, 'school'],
   [/find a ?grave|ancestry|familysearch|myheritage|https?:/i, 'website'],

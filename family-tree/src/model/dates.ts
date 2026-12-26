@@ -8,12 +8,14 @@ const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 const GED_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 /**
- * Month names as they turn up in records. Includes German, and the old church-book shorthand
+ * Month names as they turn up in records. Includes German and French, and the old church-book shorthand
  * that counts from March: 7ber is September, 10ber or Xber is December.
  */
 const MONTH_WORDS: Record<string, number> = {
   januar: 1, janner: 1, jaenner: 1, februar: 2, feber: 2, marz: 3, maerz: 3, mrz: 3, mai: 5,
   juni: 6, juli: 7, sept: 9, okt: 10, oktober: 10, dez: 12, dezember: 12,
+  janvier: 1, janv: 1, fevrier: 2, fevr: 2, fev: 2, mars: 3, avril: 4, avr: 4, juin: 6, juillet: 7, juil: 7, aout: 8,
+  septembre: 9, octobre: 10, novembre: 11, decembre: 12,
   '7ber': 9, '8ber': 10, '9ber': 11, '10ber': 12, xber: 12,
 };
 MONTHS.forEach((m, i) => {
@@ -56,6 +58,8 @@ function parsePoint(input: string): DatePoint | undefined {
     s = s.replace(/\s*B\.?\s?C\.?(E\.?)?$/i, '');
   }
   let m: RegExpMatchArray | null;
+  // Ancestry can lose the space in "4 Mar 1871".
+  if ((m = s.match(/^(\d{1,2})(\p{L}{3,}\.?) ?(\d{3,4}\b.*)$/u)) && monthOf(m[2])) s = `${m[1]} ${m[2]} ${m[3]}`;
 
   if ((m = s.match(/^(\d{3,4})\/(\d{2}|\d{4})$/))) {
     const y = +m[1];
@@ -71,7 +75,7 @@ function parsePoint(input: string): DatePoint | undefined {
   if ((m = s.match(/^\d{3,4}$/))) return point(+s, undefined, undefined, more);
 
   // 12 March 1845 · 12. März 1845 · 12th of March 1845 · 12 MAR 1699/00
-  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th|\.)? (?:of )?([\p{L}\d]+\.?) (\d{3,4})(?:\/(\d{2}))?$/iu))) {
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th|er|\.)? (?:of )?([\p{L}\d]+\.?) (\d{3,4})(?:\/(\d{2}))?$/iu))) {
     const mo = monthOf(m[2]);
     if (mo) return withDual(+m[3], mo, +m[1], m[4], more);
   }

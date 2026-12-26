@@ -15,13 +15,13 @@ describe('life stories from facts', () => {
   });
   it('says which links are not certain', () => {
     const text = composeLife(threeGenerations(), 'mom').join(' ');
-    expect(text).toContain("Viktor Moss may be Anna's father, but no record shows it yet.");
+    expect(text).toContain("Viktor Moss may be Anna's father, but that isn't confirmed yet.");
     expect(text).not.toContain('to Selma Moss and Viktor Moss');
   });
   it('never states a doubtful parent as fact, whoever the story is about', () => {
     const t = threeGenerations();
-    expect(composeLife(t, 'mf').join(' ')).toBe("Viktor Moss's birth isn't recorded yet. Viktor may be the father of Anna, but no record shows it yet.");
-    expect(composeLife(t, 'mm').join(' ')).toContain('Selma had one known child, Anna. Viktor Moss may be the father of Anna, but no record shows it yet.');
+    expect(composeLife(t, 'mf').join(' ')).toBe("Viktor Moss's birth isn't recorded yet. Viktor may be the father of Anna, but that isn't confirmed yet.");
+    expect(composeLife(t, 'mm').join(' ')).toContain("Selma had one known child, Anna. Viktor Moss may be the father of Anna, but that isn't confirmed yet.");
     person(t, 'aunt', 'Greta/Moss', 'F');
     t.families.f3.children.push({ id: 'aunt' });
     expect(composeLife({ ...t }, 'mm').join(' ')).toContain('Selma and Viktor Moss had one known child, Greta. Selma also had one known child, Anna. Viktor Moss may be');

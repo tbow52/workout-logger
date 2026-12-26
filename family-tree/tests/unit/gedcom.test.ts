@@ -139,6 +139,18 @@ describe('details other programs write', () => {
     }
     expect(importGedcom(ged('0 @I1@ INDI', '1 NAME A /B/', '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I1@', '1 MARR', '2 TYPE Marriage', '2 DATE 1900')).tree.families).toSatisfy((f: Tree['families']) => !Object.values(f)[0].events[0].detail);
   });
+  it('gives a wedding written on a person to the couple, once, unless there were two', () => {
+    const wed = ['1 MARR', '2 DATE 8Nov 1872', '2 PLAC Oakby'];
+    const couple = (...more: string[]) => importGedcom(ged('0 @I1@ INDI', '1 NAME A /B/', '1 SEX M', ...wed, '1 FAMS @F1@', ...more,
+      '0 @I2@ INDI', '1 NAME C /D/', '1 SEX F', ...wed, '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '0 @F2@ FAM', '1 HUSB @I1@')).tree;
+    const once = couple(), a = find(once, 'A B');
+    expect(Object.values(once.families)[0].events).toHaveLength(1);
+    expect(Object.values(once.families)[0].events[0]).toMatchObject({ type: 'marriage', date: { a: { y: 1872, m: 11, d: 8 } } });
+    expect(a.raw).toBeUndefined();
+    const twice = couple('1 FAMS @F2@');
+    expect(find(twice, 'A B').raw?.[0]).toBe('1 MARR');
+    expect(Object.values(twice.families).map((f) => f.events.length)).toEqual([1, 0]);
+  });
   it('keeps the kind, years, place and words of a source, and which parents it proves', () => {
     for (const t of [tree, again]) {
       const doc = Object.values(t.docs).find((d) => d.title === 'Ledger 12')!;

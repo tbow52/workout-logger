@@ -225,6 +225,8 @@ export class Gazetteer {
     if (saysCounty) return this.findCounty(part, state);
     // A country or region on its own isn't a town, even if a hamlet somewhere shares the name.
     if (!rest.length && (this.contexts.has(k) || this.stateOf(part))) return undefined;
+    // "Ohio, USA" is the state, not the village of Ohio in Illinois.
+    if (this.stateOf(part) && rest.every((r) => this.contexts.get(key(r))?.countries.every((c) => c === 'US'))) return undefined;
     // "Colfax, Nebraska": a county, unless a town of that name exists there.
     const contexts = rest.map((r) => this.contexts.get(key(r))).filter((c): c is Context => !!c);
     if (this.contexts.has(k) && contexts.length && !state && !rest.some((r) => key(r) === k)) return undefined;

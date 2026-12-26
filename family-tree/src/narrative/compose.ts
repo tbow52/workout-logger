@@ -61,7 +61,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
   if (maiden?.unsure) start.push(`${name}'s birth name may have been ${asName.trim()}. That hasn't been confirmed.`);
   if (kind !== 'birth' && sure.length) start.push(`${name} was ${{ adopted: 'adopted by', foster: 'raised by foster parents', step: 'raised by' }[kind]} ${sure.join(' and ')}.`);
   for (const [ref, person] of [[parents.father, father], [parents.mother, mother]] as const) {
-    if (ref?.unsure && person) start.push(`${displayName(person)} may be ${name}'s ${ref === parents.father ? 'father' : 'mother'}, but no record shows it yet.`);
+    if (ref?.unsure && person) start.push(`${displayName(person)} may be ${name}'s ${ref === parents.father ? 'father' : 'mother'}, but that isn't confirmed yet.`);
   }
   if (!told) start.push(`${name} was ${named}${whenWhere(christened!)}.`);
   const sibs = siblingsOf(tree, id);
@@ -126,7 +126,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
   const wed = new Set(between.filter((b) => b.familyId && b.event.type === 'marriage').map((b) => b.familyId));
   const names = (kids: ID[]) => `${list(kids.slice(0, 12).map((c) => firstName(tree.people[c])))}${kids.length > 12 ? ` and ${kids.length - 12} more` : ''}`;
   const had = (kids: ID[]) => `had ${kids.length === 1 ? 'one known child' : `${count(kids.length)} known children`}, ${names(kids)}.`;
-  const maybe = (who: string, parent: Person, kids: ID[]) => `${who} may be the ${parent.sex === 'M' ? 'father' : parent.sex === 'F' ? 'mother' : 'parent'} of ${names(kids)}, but no record shows it yet.`;
+  const maybe = (who: string, parent: Person, kids: ID[]) => `${who} may be the ${parent.sex === 'M' ? 'father' : parent.sex === 'F' ? 'mother' : 'parent'} of ${names(kids)}, but that isn't confirmed yet.`;
   for (const { id: other, familyId } of partnersOf(tree, id)) {
     const all = tree.families[familyId].children.filter((c) => tree.people[c.id]);
     const pick = (test: (doubted: ID[]) => boolean) => all.filter((c) => test(c.unsure ?? [])).map((c) => c.id);

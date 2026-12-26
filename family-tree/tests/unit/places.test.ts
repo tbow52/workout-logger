@@ -26,6 +26,8 @@ describe('finding where a recorded place is today', () => {
     ['Danzig, West Prussia', 'Gdańsk, Pomerania, Poland'],
     ['Bohemia', 'Bohemia'],
     ['Nebraska', 'Nebraska'],
+    ['Ohio, USA', 'Ohio'],
+    ['Ohio, Illinois, USA', 'Ohio, Bureau County, Illinois'],
     ['Nebraska Territory', 'Nebraska'],
     ['Germany', 'Germany'],
     ['Unknown village, Moravia', 'Moravia'],

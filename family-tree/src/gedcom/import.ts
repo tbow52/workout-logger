@@ -1,5 +1,6 @@
 import { parseDate } from '../model/dates';
 import { DOC_KINDS, EVENTS, guessDocKind } from '../model/events';
+import { addEvent } from '../model/facts';
 import { linkTo } from '../model/kept';
 import { fold, parseName } from '../model/names';
 import {
@@ -455,6 +456,8 @@ class Importer {
       else if (n.tag in PERSON_LABELS) p.events.push(this.event(n, 'other', PERSON_LABELS[n.tag], id));
       else if (n.tag === 'SSN') this.counts.ssn++;
       else if (TEMPLE.has(n.tag)) this.counts.temple += +this.keep(n, p);
+      // Ancestry writes some weddings on the person. links() moves them to the couple.
+      else if (n.tag in FAMILY_TAGS && this.couple(r)) continue;
       // As text it's another name. As a link it says two records may be the same person.
       else if (n.tag === 'ALIA' && !pointer(n.value)) continue;
       else if (!SKIP.has(n.tag) && !REF_TAGS.has(n.tag)) this.counts.kept += +this.keep(n, p);
@@ -538,6 +541,15 @@ class Importer {
       const f = this.tree.families[this.ids.get(pointer(n.value) ?? '') ?? ''];
       if (f && !f.partners.includes(id) && f.partners.length < 2) f.partners.push(id);
     }
+    const f = this.tree.families[this.couple(r) ?? ''];
+    if (f) for (const n of r.children) if (n.tag in FAMILY_TAGS) addEvent(f.events, this.event(n, FAMILY_TAGS[n.tag], undefined, id), (x) => this.tree.places[x ?? '']?.name ?? '');
+  }
+
+  /** The family someone has as a partner, when there is only one, so a wedding written on them can only be that one. */
+  private couple(r: GedNode): ID | undefined {
+    const refs = new Set(all(r, 'FAMS').map((n) => pointer(n.value) ?? ''));
+    const [ref] = refs;
+    return refs.size === 1 && this.records.get(ref)?.tag === 'FAM' ? this.ids.get(ref) : undefined;
   }
 }
 
