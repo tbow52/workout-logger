@@ -4,9 +4,20 @@ import {
   ancestorDepths, birthLike, birthOf, childrenOf, deathLike, deathOf, eventsOf, firmTree, indexOf, livingState, parentRefs, parentsOf, partnersOf,
   isDoubtful, isUnsureLink, placeName, relationLabel, relationship, siblingsOf, startPair, type PlacedEvent,
 } from '../model/kinship';
-import { birthName, displayName, firstName, fullName } from '../model/names';
+import { birthName, displayName, firstName, fullName, givenName } from '../model/names';
 import { asA, lowerFirst } from '../model/phrases';
 import type { EventType, ID, LifeEvent, Person, Tree } from '../model/types';
+
+/** First names in a list, with the ones nobody knows counted at the end rather than shown as a surname. */
+function kin(tree: Tree, ids: ID[], most: number): string {
+  const known = ids.filter((x) => givenName(tree.people[x]) || tree.people[x]?.names[0]?.nick);
+  if (!known.length) return ids.length === 1 ? 'someone whose first name isn\'t known' : 'people whose first names aren\'t known';
+  const nameless = ids.length - known.length, extra = known.length - most;
+  const said = known.slice(0, most).map((x) => firstName(tree.people[x]));
+  if (extra > 0) said.push(`${extra} more`);
+  if (nameless) said.push(`${nameless === 1 ? 'one' : count(nameless)} whose first ${nameless === 1 ? 'name isn\'t' : 'names aren\'t'} known`);
+  return list(said);
+}
 
 /**
  * Turns recorded facts into sentences. Nothing here is guessed: a sentence appears only when the fact
@@ -68,10 +79,10 @@ export function composeLife(tree: Tree, id: ID): string[] {
   if (sibs.length) {
     const all = [id, ...sibs.map((s) => s.id)];
     const dated = all.every((x) => birthLike(tree.people[x])?.date);
-    const names = list(sibs.slice(0, 6).map((s) => firstName(tree.people[s.id])));
+    const names = kin(tree, sibs.map((s) => s.id), 6);
     const order = dated && all.length > 2 ? all.map((x) => ({ x, y: yearOf(birthLike(tree.people[x])?.date)! })).sort((a, b) => a.y - b.y).findIndex((o) => o.x === id) : -1;
     const spot = order === 0 ? `the oldest of ${all.length} known children` : order === all.length - 1 ? `the youngest of ${all.length} known children` : '';
-    start.push(spot ? `${name} was ${spot}.` : `${name}'s known ${sibs.length === 1 ? 'sibling is' : 'siblings are'} ${names}${sibs.length > 6 ? ` and ${sibs.length - 6} more` : ''}.`);
+    start.push(spot ? `${name} was ${spot}.` : `${name}'s known ${sibs.length === 1 ? 'sibling is' : 'siblings are'} ${names}.`);
   }
 
   // Everything between, in order. Censuses and moves to the same place are gathered into one sentence.
@@ -124,7 +135,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
 
   // Couples without a dated wedding, and children.
   const wed = new Set(between.filter((b) => b.familyId && b.event.type === 'marriage').map((b) => b.familyId));
-  const names = (kids: ID[]) => `${list(kids.slice(0, 12).map((c) => firstName(tree.people[c])))}${kids.length > 12 ? ` and ${kids.length - 12} more` : ''}`;
+  const names = (kids: ID[]) => kin(tree, kids, 12);
   const had = (kids: ID[]) => `had ${kids.length === 1 ? 'one known child' : `${count(kids.length)} known children`}, ${names(kids)}.`;
   const maybe = (who: string, parent: Person, kids: ID[]) => `${who} may be the ${parent.sex === 'M' ? 'father' : parent.sex === 'F' ? 'mother' : 'parent'} of ${names(kids)}, but that isn't confirmed yet.`;
   for (const { id: other, familyId } of partnersOf(tree, id)) {

@@ -154,7 +154,16 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const wedge = (path: Path2D | CanvasRenderingContext2D, r0: number, r1: number, a0: number, a1: number, inset = 0) => {
     const trim = Math.min(gap / 2, ((a1 - a0) * r1) / 8) + inset;
     const [p, q] = [r0 + inset, r1 - inset];
-    const [i, o] = [Math.min(trim / p, (a1 - a0) * 0.45), trim / q];
+    const o = trim / q;
+    if (r0 <= gap) {
+      // Reaches the middle, so the two sides meet in a point instead of an inner arc.
+      const tip = trim / Math.sin((a1 - a0) / 2), am = (a0 + a1) / 2;
+      path.moveTo(tip * Math.cos(am), tip * Math.sin(am));
+      path.arc(0, 0, q, a0 + o, a1 - o);
+      path.closePath();
+      return;
+    }
+    const i = Math.min(trim / p, (a1 - a0) * 0.45);
     path.moveTo(p * Math.cos(a0 + i), p * Math.sin(a0 + i));
     path.arc(0, 0, q, a0 + o, a1 - o);
     path.arc(0, 0, p, a1 - i, a0 + i, true);

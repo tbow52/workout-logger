@@ -27,6 +27,16 @@ describe('life stories from facts', () => {
     expect(composeLife({ ...t }, 'mm').join(' ')).toContain('Selma and Viktor Moss had one known child, Greta. Selma also had one known child, Anna. Viktor Moss may be');
     expect(factSheet(t, 'mf')).toContain('Child: Anna Hale, 1952 [NOT CONFIRMED]');
   });
+  it('never passes a surname off as a first name', () => {
+    const t = threeGenerations();
+    person(t, 'baby', '/Hale', 'M');
+    t.families.f2.children.push({ id: 'baby' });
+    expect(composeLife(t, 'dad').join(' ')).toContain("Peter's known sibling is someone whose first name isn't known.");
+    person(t, 'aunt', 'Greta/Hale', 'F');
+    t.families.f2.children.push({ id: 'aunt' });
+    expect(composeLife(t, 'dad').join(' ')).toContain("Peter's known siblings are Greta and one whose first name isn't known.");
+    expect(composeLife(t, 'ff').join(' ')).toContain("had three known children, Peter, Greta and one whose first name isn't known.");
+  });
   it('joins a birth and baptism, and names a place once', () => {
     const t = emptyTree();
     at(t, 'p1', 'Sundby, Norway');
