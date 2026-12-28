@@ -5,7 +5,7 @@ import { go, useRoute } from '../app/route';
 import { usePhone, usePref } from '../app/ui';
 import { PersonTip, Tip } from '../fan/FanView';
 import { yearFraction, today } from '../model/dates';
-import { lifespan, relationLabel } from '../model/kinship';
+import { lifespan, relationLabel, startPair } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID } from '../model/types';
 import { useTree } from '../store/store';
@@ -58,8 +58,8 @@ function NoDates({ filtered, onClear }: { filtered: boolean; onClear?: () => voi
 
 type Item = { type: 'head'; text: string; count: string; decade?: number } | { type: 'row'; row: Row };
 
-/** Room for "your 10th great-grandmother". */
-const RELATION = 226;
+/** Room for "your 10th great-grandmother", or for "maybe Kristina's 9th great-grandmother" when a couple is the start. */
+const RELATION = 226, NAMED_RELATION = 296;
 
 function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) {
   const tree = useTree();
@@ -68,6 +68,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
   const { dated, undated } = useMemo(() => timelineRows(tree, who, what, world), [tree, who, what, world]);
   const bins = useMemo(() => decades(dated), [dated]);
   const [area, width] = useWidth<HTMLDivElement>();
+  const relation = startPair(tree) ? NAMED_RELATION : RELATION;
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -87,7 +88,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
   const columns = width >= 880;
   const heights = useMemo(() => {
     // The same sums as .time-row.columns in the styles.
-    const shared = width - 176 - RELATION;
+    const shared = width - 176 - relation;
     const room = columns ? shared * 0.55 : Math.max(160, width - (phone ? 30 : 144));
     return items.map((it) => {
       if (it.type === 'head') return 64;
@@ -97,7 +98,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
       if (columns) return Math.max(lines, textWidth([it.row.place, it.row.rest].filter(Boolean).join(' · '), 16) > shared * 0.45 ? 2 : 1) * 22 + 16;
       return 20 + 22 * lines + 20 * small(it.row, phone, it.row.about).length;
     });
-  }, [items, width, columns, phone, tree]);
+  }, [items, width, columns, phone, tree, relation]);
   const { box, from, to, at, tops, total, scrollTo } = useRows(heights);
 
   // A new filter starts from the top.
@@ -130,7 +131,7 @@ function Events({ who, what, world, onClear }: Prefs & { onClear: () => void }) 
     <>
       <Decades bins={bins} now={now ?? bins[0].decade} onPick={jump} />
       <div className="scroll times" ref={box}>
-        <div ref={area}>
+        <div ref={area} style={{ '--relation': `${relation}px` } as React.CSSProperties}>
           <div id="time-rows" role="list" aria-label="Events" style={{ height: total, position: 'relative' }}>
             <div style={{ transform: `translateY(${tops[from]}px)` }}>
               {items.slice(from, to).map((it, i) => {
