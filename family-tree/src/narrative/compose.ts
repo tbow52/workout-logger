@@ -2,7 +2,7 @@ import { dateInSentence, daysBetween, formatDate, yearOf, yearsBetween } from '.
 import { eventLabel } from '../model/events';
 import {
   ancestorDepths, birthLike, birthOf, childrenOf, deathLike, deathOf, eventsOf, firmTree, indexOf, livingState, parentRefs, parentsOf, partnersOf,
-  isDoubtful, isUnsureLink, placeName, relationship, siblingsOf, type PlacedEvent,
+  isDoubtful, isUnsureLink, placeName, relationLabel, relationship, siblingsOf, startPair, type PlacedEvent,
 } from '../model/kinship';
 import { birthName, displayName, firstName, fullName } from '../model/names';
 import { asA, lowerFirst } from '../model/phrases';
@@ -266,7 +266,8 @@ export function factSheet(tree: Tree, id: ID): string {
   const root = tree.meta.tree.rootId;
   const lines = [`Name: ${displayName(p)}`];
   for (const n of p.names.slice(1)) lines.push(`Also known as: ${fullName(n)}${n.kind ? ` (${n.kind} name)` : ''}${n.unsure ? ' [NOT CONFIRMED]' : ''}`);
-  if (root && root !== id) lines.push(`Relation to ${displayName(tree.people[root])}: ${relationship(tree, root, id) ?? 'not known'}${isDoubtful(tree, root, id) ? ' [NOT CONFIRMED]' : ''}`);
+  if (startPair(tree)) lines.push(`Relation to the couple the tree starts from: ${relationLabel(tree, id)}`);
+  else if (root && root !== id) lines.push(`Relation to ${displayName(tree.people[root])}: ${relationship(tree, root, id) ?? 'not known'}${isDoubtful(tree, root, id) ? ' [NOT CONFIRMED]' : ''}`);
   for (const r of parentRefs(tree, id)) lines.push(`Parent: ${displayName(tree.people[r.id])}${r.kind !== 'birth' ? ` (${r.kind})` : ''}${r.unsure ? ' [NOT CONFIRMED]' : ''}`);
   for (const s of siblingsOf(tree, id)) lines.push(`${s.half ? 'Half-sibling' : 'Sibling'}: ${displayName(tree.people[s.id])}`);
   for (const x of partnersOf(tree, id)) lines.push(`Partner: ${displayName(tree.people[x.id])}`);

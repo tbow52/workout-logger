@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRoute } from '../app/route';
 import { openSheet, useMedia, usePhone } from '../app/ui';
 import { dateKey, formatDate, yearLabel } from '../model/dates';
-import { ancestorDepths, birthLike, briefPlace, deathLike, indexOf, lifespan, livingState, placeName, relationLabel, type Line } from '../model/kinship';
+import { ancestorDepths, birthLike, briefPlace, deathLike, indexOf, lifespan, livingState, placeName, relationLabel, sideNames, startDepths, type Line } from '../model/kinship';
 import { displayName, fold, words } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { missingFacts } from '../narrative/compose';
@@ -18,7 +18,7 @@ const SHOW: Record<Show, string> = { all: 'Everyone', direct: 'Direct ancestors'
 function rowsOf(tree: Tree, text: string, line: string, show: Show, sort: Sort): ID[] {
   const typed = words(text);
   const { lineOf, docsOf } = indexOf(tree);
-  const depth = ancestorDepths(tree, tree.meta.tree.rootId!);
+  const depth = startDepths(tree);
   const inLine = (l: Line | undefined) => !line || String(l) === line || (l === 'f' && (line === '0' || line === '1')) || (l === 'm' && (line === '2' || line === '3'));
   const kept = Object.values(tree.people).filter((p) => {
     if (!inLine(lineOf.get(p.id))) return false;
@@ -68,7 +68,7 @@ export function PeopleView() {
     const { lineOf } = indexOf(tree);
     // The grandparent is the closest ancestor in each line.
     for (const [id, d] of ancestorDepths(tree, root)) if (d === 2 && typeof lineOf.get(id) === 'number' && lineOf.get(id) === n && !up[n]) return { n, name: displayName(tree.people[id]) };
-    return { n, name: ["Father's father", "Father's mother", "Mother's father", "Mother's mother"][n] };
+    return { n, name: sideNames(tree)[n] };
   }), [tree]);
 
   const order = <label className="pick"><span className={phone ? 'sr' : ''}>Sort by</span><select id="people-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="close">Closest first</option><option value="name">Surname</option><option value="born">Birth</option></select></label>;

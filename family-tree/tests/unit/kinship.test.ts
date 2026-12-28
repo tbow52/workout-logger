@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorDepths, briefPlace, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf } from '../../src/model/kinship';
-import { fold, givenNamesMatch, parseName } from '../../src/model/names';
+import { ancestorDepths, briefPlace, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf, startDepths, startPair } from '../../src/model/kinship';
+import { buildFan, findSlot, fitFan, placeAt } from '../../src/fan/layout';
+import { firstName, fold, givenNamesMatch, parseName } from '../../src/model/names';
 import { parseDate } from '../../src/model/dates';
 import { family, person, threeGenerations } from './helpers';
 
@@ -148,5 +149,56 @@ describe('names', () => {
     expect(parseName('John /Smith/ Jr.')).toEqual({ given: 'John', surname: 'Smith', suffix: 'Jr.' });
     expect(parseName('John Smith III')).toEqual({ given: 'John', surname: 'Smith', suffix: 'III' });
     expect(parseName('Karin')).toEqual({ given: 'Karin' });
+  });
+});
+
+describe('a tree that starts from a couple', () => {
+  const t = threeGenerations();
+  person(t, 'uncle', 'Tom/Hale', 'M');
+  person(t, 'aunt', 'Rita/Hale', 'F');
+  person(t, 'sis', 'Eva/Hale', 'F');
+  person(t, 'kid', 'Bo/Hale', 'M');
+  person(t, 'stranger', 'Xi/Other');
+  t.families.f2.children.push({ id: 'uncle' });
+  Object.values(t.families).find((f) => f.children.some((c) => c.id === 'me'))!.children.push({ id: 'sis' });
+  family(t, 'f7', ['uncle', 'aunt'], []);
+  family(t, 'f12', ['me'], ['kid']);
+  t.meta.tree.start = 'parents';
+  const [dad, mom] = ['dad', 'mom'].map((id) => firstName(t.people[id]));
+
+  it('words every relation from the couple, never from their child', () => {
+    expect(startPair(t)).toEqual(['dad', 'mom']);
+    expect(relationLabel(t, 'dad')).toBe(`${mom}'s husband`);
+    expect(relationLabel(t, 'mom')).toBe(`${dad}'s wife`);
+    expect(relationLabel(t, 'ff')).toBe(`${dad}'s father`);
+    expect(relationLabel(t, 'mm')).toBe(`${mom}'s mother`);
+    expect(relationLabel(t, 'sis')).toBe(`${dad} and ${mom}'s daughter`);
+    expect(relationLabel(t, 'aunt')).toBe(`wife of ${dad}'s brother`);
+    expect(relationLabel(t, 'stranger')).toBe('not linked to them yet');
+    for (const id of Object.keys(t.people)) expect(relationLabel(t, id)).not.toMatch(/\byour?\b/);
+  });
+
+  it('counts generations from the couple and leaves their children out', () => {
+    const depth = startDepths(t);
+    expect(depth.get('dad')).toBe(0);
+    expect(depth.get('mm')).toBe(1);
+    expect(depth.has('me')).toBe(false);
+  });
+
+  it('gives the couple the middle of the chart', () => {
+    const fan = buildFan(t, 'me', 3, true);
+    expect(findSlot(fan, 'me')).toBeUndefined();
+    expect(findSlot(fan, 'dad')).toMatchObject({ g: 1, i: 0 });
+    const geo = fitFan(800, 500, 3, 'half', 14, true);
+    expect(geo.r[0]).toBe(0);
+    expect(placeAt(geo, -20, -20)).toEqual({ g: 1, i: 0 });
+    expect(placeAt(geo, 20, -20)).toEqual({ g: 1, i: 1 });
+  });
+
+  it('falls back to the one person when a parent is missing', () => {
+    const alone = structuredClone(t);
+    alone.meta.tree.rootId = 'ff';
+    expect(startPair(alone)).toBeUndefined();
+    expect(relationLabel(alone, 'dad')).toBe('your son');
   });
 });

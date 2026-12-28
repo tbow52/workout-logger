@@ -4,7 +4,7 @@ import { go, route } from '../app/route';
 import { closeSheet, toast, useDraft, type Relation, type Sheet } from '../app/ui';
 import { parseDate } from '../model/dates';
 import { DOC_KINDS, EVENTS, FAMILY_EVENTS } from '../model/events';
-import { childrenOf, lifespan, parentRefs, parentsOf, partnersOf, placeName, relationLabel, siblingsOf } from '../model/kinship';
+import { childrenOf, lifespan, parentRefs, parentsOf, partnersOf, placeName, relationLabel, siblingsOf, startPair } from '../model/kinship';
 import { displayName, firstName, givenNamesMatch, words } from '../model/names';
 import {
   newId, nowIso, type ChildKind, type Citation, type DocKind, type EventType, type ID, type LifeEvent, type NameKind, type PersonName, type Sex, type Tree,
@@ -74,7 +74,7 @@ export function AddPersonSheet({ sheet }: { sheet: Of<'add-person'> }) {
   const asks = !sheet.of && Object.keys(tree.people).length > 0;
   const [asked, setAsked] = useState(false);
   const [d, set, clear] = useDraft(JSON.stringify(sheet), () => {
-    const of = sheet.of ?? route().person ?? tree.meta.tree.rootId ?? '';
+    const of = sheet.of ?? route().person ?? startPair(tree)?.[0] ?? tree.meta.tree.rootId ?? '';
     return {
       given: sheet.name?.split(' ').slice(0, -1).join(' ') || sheet.name || '', surname: sheet.name?.includes(' ') ? sheet.name.split(' ').at(-1)! : likelySurname(tree, sheet.rel, of), birth: '',
       sex: sexOf(sheet.rel), living: '' as '' | 'yes' | 'no', born: '', place: { name: '' } as PlaceValue,

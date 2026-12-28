@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { go, useRoute } from '../app/route';
 import { showInChart } from '../fan/FanView';
-import { lifespan, livingState, parentsOf, relationLabel } from '../model/kinship';
+import { lifespan, livingState, parentsOf, relationLabel, startPerson } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID } from '../model/types';
 import { useTree } from '../store/store';
@@ -12,7 +12,7 @@ export function Peek({ id }: { id: ID }) {
   const tree = useTree();
   const { view, center } = useRoute();
   const p = tree.people[id];
-  const root = tree.meta.tree.rootId;
+  const root = startPerson(tree);
   const up = parentsOf(tree, id);
   return (
     <div className="peek">

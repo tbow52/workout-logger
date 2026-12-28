@@ -269,6 +269,8 @@ export interface Meta {
   title: string;
   /** The person the tree starts from. */
   rootId?: ID;
+  /** Puts that person's parents in the middle side by side, and words every relation from them. */
+  start?: 'parents';
   schema: 1;
 }
 

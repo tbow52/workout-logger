@@ -1,4 +1,4 @@
-import { compareEvents, allEvents, ancestorDepths, birthLike, deathLike, eventsOf, indexOf, livingState, placeName, type Line } from '../model/kinship';
+import { compareEvents, allEvents, birthLike, deathLike, eventsOf, indexOf, livingState, placeName, startDepths, type Line } from '../model/kinship';
 import { formatDate, yearFraction, yearOf, yearsBetween } from '../model/dates';
 import { DOC_KINDS } from '../model/events';
 import { happened } from '../model/phrases';
@@ -172,7 +172,7 @@ export interface Life {
 export function lives(tree: Tree, who: Who, now: number): { groups: { line?: number; people: Life[] }[]; undated: ID[] } {
   const wanted = chooser(tree, who);
   const { lineOf } = indexOf(tree);
-  const depth = ancestorDepths(tree, tree.meta.tree.rootId!);
+  const depth = startDepths(tree);
   const groups = new Map<number, Life[]>();
   const undated: ID[] = [];
   for (const p of Object.values(tree.people)) {

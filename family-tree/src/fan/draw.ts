@@ -222,10 +222,10 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const text = new TextPainter(ctx, dpr, ox, oy);
   for (const e of empties) emptyLabel(ctx, text, scene, e, ink.quiet);
 
-  // The person in the middle.
+  // The person in the middle. A couple is drawn with the rings, as the innermost one.
   const middle = tree.people[fan.center];
   const r = geo.r[0] * k - gap / 2;
-  if (seen(0, r, 0, TAU)) {
+  if (!fan.pair && seen(0, r, 0, TAU)) {
     reset();
     ctx.fillStyle = ink.ink;
     ctx.beginPath();
@@ -234,7 +234,11 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     centreLabel(ctx, text, scene, middle, r, ink.bg);
   }
 
-  for (const l of labels) personLabel(ctx, text, scene, l, l.light ? '#ffffff' : ink.ink);
+  for (const l of labels) {
+    const colour = l.light ? '#ffffff' : ink.ink;
+    if (fan.pair && l.s.g === 1) halfLabel(ctx, text, scene, l, colour);
+    else personLabel(ctx, text, scene, l, colour);
+  }
 
   // Outlines last, so they sit on top of neighbours.
   reset();
@@ -438,24 +442,52 @@ function emptyLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sce
 
 function centreLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, p: Person, r: number, colour: string) {
   if (r < 14) return;
-  const grow = Math.min(1.45, Math.max(1, scene.view.k ** 0.25));
   const image = r > 62 ? scene.portrait(p.id) : undefined;
-  const size = image ? r * 0.72 : 0;
-  if (image) picture(ctx, text, { image, size }, 0, -r * 0.42);
-  const n = p.names[0] ?? {};
-  const given = (n.given ?? '').trim(), surname = (n.surname ?? '').trim();
-  const options = [...nameOptions(p, '')];
-  // Three short lines suit a circle better than one long one.
-  if (given.includes(' ') && surname) options[0] = [...given.split(/\s+/), surname];
-  const [tall, wide] = [r * (image ? 0.86 : 1.3), r * 1.62];
-  const pick = best(options.map((lines) => ({ lines: lines.length, longest: longestOf(ctx, lines, 'normal') })), tall, wide, NAME_SIZE[0] * grow * (r > 90 ? 1.1 : 1));
+  if (image) picture(ctx, text, { image, size: r * 0.72 }, 0, -r * 0.42);
+  levelRows(ctx, text, scene, p, '', colour, { x: 0, y: image ? r * 0.42 : 0, tall: r * (image ? 0.86 : 1.3), wide: r * 1.62 }, r > 90 ? 1.1 : 1);
+}
+
+/** One of a couple in the middle: level type in the roomiest part of their share of the circle. */
+function halfLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, { s, r1: r, a0, a1 }: Box, colour: string) {
+  if (r < 28) return;
+  const { tree, fan } = scene;
+  const share = a1 - a0;
+  // A quarter circle holds the least. A third and a half reach below the middle.
+  const [y, tall, wide] = share < 1.7 ? [-0.33, 0.52, 0.72] : share < 2.5 ? [-0.24, 0.66, 0.74] : [0, 0.9, 0.8];
+  const x = (s.i ? 1 : -1) * r * (0.05 + wide / 2);
+  const couple = [...fan.rows[1].values()].flatMap((o) => (o.id ? [tree.people[o.id]] : []));
+  // Portraits only when both have one, so neither looks more important.
+  const roomy = r * tall > 104 && couple.every((p) => scene.portrait(p.id));
+  const size = roomy ? r * tall * 0.46 : 0;
+  if (roomy) picture(ctx, text, { image: scene.portrait(s.id!)!, size }, x, r * (y - tall / 2) + size / 2);
+  levelRows(ctx, text, scene, tree.people[s.id!], s.unsure ? '?' : '', colour, { x, y: r * y + size / 2, tall: r * tall - size, wide: r * wide }, 1, couple, r < 70 ? 'condensed' : 'normal');
+}
+
+/** Level, centred rows for a name and its dates. Everyone in `alike` gets the same wording and size. */
+function levelRows(
+  ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, p: Person, mark: string, colour: string,
+  at: { x: number; y: number; tall: number; wide: number }, boost: number, alike: Person[] = [p], width: Width = 'normal',
+) {
+  const grow = Math.min(1.45, Math.max(1, scene.view.k ** 0.25));
+  const wordings = (who: Person, m: string) => {
+    const n = who.names[0] ?? {};
+    const given = (n.given ?? '').trim(), surname = (n.surname ?? '').trim();
+    const options = [...nameOptions(who, m)];
+    // Three short lines suit a circle better than one long one.
+    if (given.includes(' ') && surname) options[0] = [...given.split(/\s+/), surname + m];
+    return options;
+  };
+  const options = wordings(p, mark);
+  const all = alike.map((who) => wordings(who, mark));
+  const shared = options.map((_, rank) => all.map((o) => o[Math.min(rank, o.length - 1)]));
+  const pick = best(shared.map((names) => ({ lines: Math.max(...names.map((l) => l.length)), longest: Math.max(...names.map((l) => longestOf(ctx, l, width))) })), at.tall, at.wide, NAME_SIZE[0] * grow * boost);
   if (!pick) return;
-  const rows = withExtras(ctx, options[pick.rank], pick.size, [lifespan(p)].filter(Boolean), tall, wide, 'normal');
+  const rows = withExtras(ctx, options[pick.rank], pick.size, [lifespan(p)].filter(Boolean), at.tall, at.wide, width);
   ctx.fillStyle = colour;
   const lead = rows.map((row) => row.size * (row.weight > 500 ? LEAD : SMALL_LEAD));
-  let y = (image ? r * 0.42 : 0) - lead.reduce((a, b) => a + b, 0) / 2;
+  let y = at.y - lead.reduce((a, b) => a + b, 0) / 2;
   rows.forEach((row, i) => {
-    text.straight(row, 'normal', 0, y + lead[i] / 2, 0, 'center');
+    text.straight(row, width, at.x, y + lead[i] / 2, 0, 'center');
     y += lead[i];
   });
 }

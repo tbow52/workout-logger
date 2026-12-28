@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { openSheet } from '../app/ui';
-import { birthLike, lifespan, placeName, relationship } from '../model/kinship';
+import { birthLike, lifespan, placeName, relationLabel, relationship, startName } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID } from '../model/types';
 import { useTree } from '../store/store';
@@ -20,9 +20,9 @@ export const generationName = (g: number, many = true): string => {
 };
 
 /** The same ancestors as the chart, as text: easier with a screen reader, and quick to scan for gaps. */
-export function AncestorList({ center, gens }: { center: ID; gens: number }) {
+export function AncestorList({ center, gens, pair }: { center: ID; gens: number; pair: boolean }) {
   const tree = useTree();
-  const fan = useMemo(() => buildFan(tree, center, gens), [tree, center, gens]);
+  const fan = useMemo(() => buildFan(tree, center, gens, pair), [tree, center, gens, pair]);
   return (
     <div className="page ancestors">
       {fan.rows.map((row, g) => {
@@ -32,7 +32,7 @@ export function AncestorList({ center, gens }: { center: ID; gens: number }) {
         if (!slots.length) return null;
         return (
           <section key={g}>
-            <h2>{generationName(g)}{g > 0 && <span className="quiet"> {known.length.toLocaleString('en-US')} of {(2 ** g).toLocaleString('en-US')} known</span>}</h2>
+            <h2>{pair && g === 1 ? startName(tree) : generationName(g - (pair ? 1 : 0))}{g > (pair ? 1 : 0) && <span className="quiet"> {known.length.toLocaleString('en-US')} of {(2 ** g).toLocaleString('en-US')} known</span>}</h2>
             <ul className="person-grid">
               {known.map((s) => <Known key={s.i} slot={s} />)}
               {canEdit() && open.slice(0, 40).map((s) => (
@@ -53,7 +53,8 @@ export function AncestorList({ center, gens }: { center: ID; gens: number }) {
 
   function Known({ slot }: { slot: Slot }) {
     const p = tree.people[slot.id!];
-    const more = [relationship(tree, center, p.id) === 'you' ? '' : relationship(tree, center, p.id), lifespan(p), placeName(tree, birthLike(p)?.placeId)];
+    const link = pair ? relationLabel(tree, p.id) : relationship(tree, center, p.id);
+    const more = [link === 'you' ? '' : link, lifespan(p), placeName(tree, birthLike(p)?.placeId)];
     return (
       <li>
         <button type="button" className="person-row" onClick={() => openPerson(p.id)}>

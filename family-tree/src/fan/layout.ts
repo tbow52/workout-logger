@@ -20,6 +20,8 @@ export interface Slot {
 
 export interface Fan {
   center: ID;
+  /** The parents of `center` share the middle, and `center` isn't drawn. */
+  pair: boolean;
   gens: number;
   /** Generation 1's own lines start at full strength when the chart is centred on a parent. */
   firstTint: number;
@@ -30,7 +32,7 @@ export interface Fan {
  * Lays ancestors out by position: in generation g, slot i's father is slot 2i of the next
  * generation and the mother is slot 2i + 1. Each known person also gets a slot for a missing parent.
  */
-export function buildFan(tree: Tree, center: ID, gens: number): Fan {
+export function buildFan(tree: Tree, center: ID, gens: number, pair = false): Fan {
   const lineOf = indexOf(tree).lineOf;
   const rows: Map<number, Slot>[] = [new Map([[0, { g: 0, i: 0, id: center, line: lineOf.get(center) }]])];
   for (let g = 1; g <= gens; g++) {
@@ -48,7 +50,8 @@ export function buildFan(tree: Tree, center: ID, gens: number): Fan {
     }
     rows.push(row);
   }
-  return { center, gens, rows, firstTint: center === tree.meta.tree.rootId ? 2 : 1 };
+  if (pair) rows[0].clear();
+  return { center, pair, gens, rows, firstTint: center === tree.meta.tree.rootId ? 2 : 1 };
 }
 
 function childLine(line: Line | undefined, as: 'father' | 'mother'): Line | undefined {
@@ -76,7 +79,7 @@ export function knownDepth(tree: Tree, center: ID, limit = 60): number {
 }
 
 export interface Geometry {
-  /** Outer radius of each generation, starting with the middle circle. */
+  /** Outer radius of each generation, starting with the middle circle, which is 0 when a couple fills it. */
   r: number[];
   /** Angle where the father's side starts, clockwise from the right. */
   a0: number;
@@ -93,17 +96,19 @@ const middle = (gens: number) => [0.3, 0.3, 0.24, 0.205, 0.17, 0.145, 0.125, 0.1
  */
 const depth = (g: number, gens: number) => (gens <= 6 ? (g <= 4 ? 1 : 1.3) : g <= 6 ? 1.6 : g <= 8 ? 1 : 0.7);
 
-function rings(gens: number, R: number): number[] {
-  const r = [R * middle(gens)];
+function rings(gens: number, R: number, pair: boolean): number[] {
+  // Two names need more room than one.
+  const r = [R * middle(gens) * (pair ? 1.5 : 1)];
   let total = 0;
   for (let g = 1; g <= gens; g++) total += depth(g, gens);
   for (let g = 1; g <= gens; g++) r.push(r[g - 1] + ((R - r[0]) * depth(g, gens)) / total);
+  if (pair) r[0] = 0;
   return r;
 }
 
 /** The largest fan that fits a box. `auto` picks whichever shape gives the names most room. */
-export function fitFan(w: number, h: number, gens: number, shape: Shape | 'auto', pad = 14): Geometry & { shape: Shape } {
-  const core = middle(gens);
+export function fitFan(w: number, h: number, gens: number, shape: Shape | 'auto', pad = 14, pair = false): Geometry & { shape: Shape } {
+  const core = pair ? 0 : middle(gens);
   const W = Math.max(w - pad * 2, 60), H = Math.max(h - pad * 2, 60);
   const radius: Record<Shape, number> = {
     half: Math.min(W / 2, H / (1 + core)), wide: Math.min(W / 2, H / 1.5), full: Math.min(W, H) / 2,
@@ -113,7 +118,7 @@ export function fitFan(w: number, h: number, gens: number, shape: Shape | 'auto'
   const R = radius[pick];
   const below = pick === 'half' ? R * core : pick === 'wide' ? R / 2 : R;
   const span = (DEGREES[pick] * Math.PI) / 180;
-  return { shape: pick, r: rings(gens, R), a0: -Math.PI / 2 - span / 2, span, cx: w / 2, cy: pad + (H - R - below) / 2 + R };
+  return { shape: pick, r: rings(gens, R, pair), a0: -Math.PI / 2 - span / 2, span, cx: w / 2, cy: pad + (H - R - below) / 2 + R };
 }
 
 export function anglesOf(geo: Geometry, g: number, i: number): [number, number] {

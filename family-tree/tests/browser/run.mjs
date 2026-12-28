@@ -103,6 +103,27 @@ const checks = {
     return a;
   },
 
+  'computer: starts the tree from both parents, and from one person again': async () => {
+    const a = await open({ ...COMPUTER, hash: '#tree-p-jamie' });
+    const profile = a.page.getByLabel('Jamie Rowan Ellery', { exact: true });
+    const pick = async (item) => {
+      await profile.getByRole('button', { name: 'More' }).click();
+      await a.page.getByRole('menuitem', { name: item }).click();
+    };
+    const start = async () => a.page.evaluate(async () => (await window.__fake.claude.use('db')).doc('meta/tree').get().then((d) => d.data().items.tree));
+    await pick(/Start the tree from their parents/);
+    await profile.getByText("Tom and Nora's child").waitFor();
+    await a.page.getByRole('application', { name: /Ancestors of Tom and Nora/ }).waitFor();
+    await until(async () => (await start()).start === 'parents', 'saving the start');
+    await pick(/Center the chart here/);
+    await a.button('Back to Tom and Nora').click();
+    await a.page.goto(a.page.url().replace(/#.*/, '#tree-p-jamie'));
+    await pick(/Start the whole tree here/);
+    await profile.getByText('you', { exact: true }).waitFor();
+    await until(async () => !(await start()).start, 'saving the start again');
+    return a;
+  },
+
   'phone: adds someone from the menu and says how they are related': async () => {
     const a = await open(PHONE);
     await a.menu('Add', 'Person');

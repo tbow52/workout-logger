@@ -7,7 +7,7 @@ import { saveFile } from '../files/save';
 import { pickFiles, setPending, takeFiles, usePending, type PendingImport } from '../files/take';
 import { exportGedcom } from '../gedcom/export';
 import { findMatches, mergeTrees, type Match } from '../gedcom/merge';
-import { lifespan } from '../model/kinship';
+import { lifespan, startPair } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID } from '../model/types';
 import { list } from '../narrative/compose';
@@ -93,7 +93,7 @@ function ChartSheet() {
   const center = route.center && tree.people[route.center] ? route.center : tree.meta.tree.rootId!;
   return (
     <Modal title="Chart" onClose={closeSheet} footer={<Button kind="solid" onClick={closeSheet}>Done</Button>}>
-      <div className="stack"><ChartOptions prefs={prefs} setPrefs={setPrefs} gens={generationsShown(tree, center, prefs.gens)} /></div>
+      <div className="stack"><ChartOptions prefs={prefs} setPrefs={setPrefs} gens={generationsShown(tree, center, prefs.gens)} pair={!route.center && !!startPair(tree)} /></div>
       <Button icon={ImageDown} onClick={() => { closeSheet(); window.dispatchEvent(new Event('family-poster')); }}>Save the chart as a picture</Button>
     </Modal>
   );

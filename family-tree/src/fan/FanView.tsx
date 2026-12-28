@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { go, useRoute } from '../app/route';
 import { openSheet, toast, useMedia, usePhone, usePref } from '../app/ui';
 import { saveFile } from '../files/save';
-import { indexOf, lifespan, placeName, birthLike, relationLabel } from '../model/kinship';
+import { indexOf, lifespan, placeName, birthLike, relationLabel, sideNames, startName, startPair, startPerson } from '../model/kinship';
 import { displayName, firstName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useStoreInstance, useTree } from '../store/store';
@@ -48,11 +48,13 @@ export function FanView() {
   const root = tree.meta.tree.rootId;
   const center = route.center && tree.people[route.center] ? route.center : root;
   if (!center || !tree.people[center]) return null;
+  // Asking for the starting person by name still shows them, even when their parents have the middle.
+  const pair = !route.center && !!startPair(tree);
   const gens = generationsShown(tree, center, prefs.gens);
   return (
     <section className="view fan-view" aria-label="Tree">
-      {phone ? null : <Toolbar prefs={prefs} setPrefs={setPrefs} gens={gens} center={center} />}
-      {prefs.as === 'list' ? <AncestorList center={center} gens={gens} /> : <Chart key="chart" center={center} gens={gens} prefs={prefs} onList={() => setPrefs({ ...prefs, as: 'list' })} />}
+      {phone ? null : <Toolbar prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} center={center} />}
+      {prefs.as === 'list' ? <AncestorList center={center} gens={gens} pair={pair} /> : <Chart key="chart" center={center} pair={pair} gens={gens} prefs={prefs} onList={() => setPrefs({ ...prefs, as: 'list' })} />}
       {phone && prefs.as === 'list' && (
         <div className="fan-corner"><Button kind="solid" icon={SunMedium} onClick={() => setPrefs({ ...prefs, as: 'chart' })}>Chart</Button></div>
       )}
@@ -60,14 +62,14 @@ export function FanView() {
   );
 }
 
-function Toolbar({ prefs, setPrefs, gens, center }: { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number; center: ID }) {
+function Toolbar({ prefs, setPrefs, gens, pair, center }: OptionProps & { center: ID }) {
   // From 1060 a panel sits beside the chart, which leaves the toolbar less room than the window suggests.
   const roomy = useMedia('(min-width: 1400px)');
   return (
     <div className="toolbar">
-      {roomy ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} /> : (
+      {roomy ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} /> : (
         <>
-          <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} />
+          <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} />
           <Button icon={SlidersHorizontal} onClick={() => openSheet({ type: 'chart' })}>Shape and colors</Button>
         </>
       )}
@@ -81,22 +83,22 @@ function Toolbar({ prefs, setPrefs, gens, center }: { prefs: ChartPrefs; setPref
   );
 }
 
-type OptionProps = { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number };
+type OptionProps = { prefs: ChartPrefs; setPrefs: (p: ChartPrefs) => void; gens: number; pair: boolean };
 
-function Generations({ prefs, setPrefs, gens }: OptionProps) {
+function Generations({ prefs, setPrefs, gens, pair }: OptionProps) {
   return (
     <div className="stepper" role="group" aria-label="Generations shown">
       <IconButton label="Fewer generations" icon={Minus} size={17} disabled={gens <= 2} onClick={() => setPrefs({ ...prefs, gens: gens - 1 })} />
-      <span aria-live="polite">{gens} generations</span>
+      <span aria-live="polite">{plural(gens - (pair ? 1 : 0), 'generation')}</span>
       <IconButton label="More generations" icon={Plus} size={17} disabled={gens >= MAX_GENERATIONS} onClick={() => setPrefs({ ...prefs, gens: gens + 1 })} />
     </div>
   );
 }
 
-export function ChartOptions({ prefs, setPrefs, gens }: OptionProps) {
+export function ChartOptions({ prefs, setPrefs, gens, pair }: OptionProps) {
   return (
     <>
-      <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} />
+      <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} />
       <label className="pick">
         <span>Shape</span>
         <select value={prefs.shape} onChange={(e) => setPrefs({ ...prefs, shape: e.target.value as ChartPrefs['shape'] })}>
@@ -117,7 +119,7 @@ export function ChartOptions({ prefs, setPrefs, gens }: OptionProps) {
   );
 }
 
-function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; prefs: ChartPrefs; onList: () => void }) {
+function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolean; gens: number; prefs: ChartPrefs; onList: () => void }) {
   const tree = useTree();
   const route = useRoute();
   const dark = useDark();
@@ -131,10 +133,10 @@ function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; pref
   const transform = useRef<ZoomTransform>(zoomIdentity);
   const zoom = useRef<ZoomBehavior<HTMLCanvasElement, unknown>>(null);
   const images = usePortraits(tree, center);
-  const root = tree.meta.tree.rootId;
+  const first: Place = pair ? { g: 1, i: 0 } : { g: 0, i: 0 };
 
-  const fan = useMemo(() => buildFan(tree, center, gens), [tree, center, gens]);
-  const geo = useMemo(() => fitFan(size.w, size.h, gens, prefs.shape), [size, gens, prefs.shape]);
+  const fan = useMemo(() => buildFan(tree, center, gens, pair), [tree, center, gens, pair]);
+  const geo = useMemo(() => fitFan(size.w, size.h, gens, prefs.shape, undefined, pair), [size, gens, prefs.shape, pair]);
   const editable = canEdit();
 
   // Everything the painter needs, readable from event handlers that outlive a render.
@@ -196,12 +198,12 @@ function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; pref
   // A new middle, shape or number of generations starts from the whole chart.
   const seen = useRef('');
   useEffect(() => {
-    const now = `${center} ${gens} ${geo.shape}`;
+    const now = `${center} ${pair} ${gens} ${geo.shape}`;
     if (seen.current && seen.current !== now && zoom.current) select(canvas.current!).call(zoom.current.transform, zoomIdentity);
     seen.current = now;
     setHover(undefined);
     setFocus(undefined);
-  }, [center, gens, geo.shape]);
+  }, [center, pair, gens, geo.shape]);
 
   useEffect(paint);
   useEffect(() => images.listen(paint), [images, paint]);
@@ -256,11 +258,11 @@ function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; pref
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    const at = focus ?? { g: 0, i: 0 };
+    const at = focus ?? first;
     const row = [...fan.rows[at.g].keys()].sort((a, b) => a - b);
     let next: Place | undefined;
     if (e.key === 'ArrowUp') next = [at.i * 2, at.i * 2 + 1].map((i) => ({ g: at.g + 1, i })).find((p) => fan.rows[p.g]?.has(p.i));
-    else if (e.key === 'ArrowDown') next = at.g ? { g: at.g - 1, i: at.i >> 1 } : undefined;
+    else if (e.key === 'ArrowDown') next = at.g > first.g ? { g: at.g - 1, i: at.i >> 1 } : undefined;
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const n = row.indexOf(at.i) + (e.key === 'ArrowRight' ? 1 : -1);
       next = { g: at.g, i: row[(n + row.length) % row.length] };
@@ -308,19 +310,19 @@ function Chart({ center, gens, prefs, onList }: { center: ID; gens: number; pref
       <div className="fan-box" ref={box}>
         <canvas
           ref={canvas} tabIndex={0} role="application" aria-roledescription="fan chart" style={{ cursor: hover ? 'pointer' : undefined }}
-          aria-label={`Ancestors of ${displayName(tree.people[center])}, ${gens} generations. Use the arrow keys to move between people and Enter to open one. The list shows the same people as text.`}
+          aria-label={`Ancestors of ${pair ? startName(tree) : displayName(tree.people[center])}, ${plural(gens - first.g, 'generation')}. Use the arrow keys to move between people and Enter to open one. The list shows the same people as text.`}
           onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.buttons) setHover(under(e)); }}
           onPointerLeave={() => setHover(undefined)}
           onClick={(e) => { setFocus(undefined); choose(under(e)); }}
           onKeyDown={onKey}
-          onFocus={(e) => { if (e.target.matches(':focus-visible')) setFocus((f) => f ?? { g: 0, i: 0 }); }}
+          onFocus={(e) => { if (e.target.matches(':focus-visible')) setFocus((f) => f ?? first); }}
           onBlur={() => setFocus(undefined)}
         />
         <p className="sr" aria-live="polite">{spoken && describe(tree, spoken.id, spoken.as, spoken.child)}</p>
         {tip && <Tip x={hover!.x} y={hover!.y} w={size.w} h={size.h}>{tip.id ? <PersonTip id={tip.id} unsure={tip.unsure} child={tip.child} /> : <AddTip as={tip.as!} child={tip.child!} />}</Tip>}
-        {center !== root && root && (
+        {route.center && route.center !== startPerson(tree) && (
           <div className="fan-top">
-            <Button kind="solid" icon={ArrowLeft} onClick={() => go({ center: undefined })}>Back to {firstName(tree.people[root])}</Button>
+            <Button kind="solid" icon={ArrowLeft} onClick={() => go({ center: undefined })}>Back to {startName(tree)}</Button>
           </div>
         )}
         <div className="fan-corner">
@@ -368,8 +370,6 @@ function AddTip({ as, child }: { as: 'father' | 'mother'; child: ID }) {
   return <><b>{displayName(tree.people[child])}'s {as}</b><span className="quiet">{canEdit() ? 'Not known yet. Click to add.' : 'Not known yet.'}</span></>;
 }
 
-const LINE_OF = ["Father's father", "Father's mother", "Mother's father", "Mother's mother"];
-
 /** Names the four lines. Each one is also a shortcut to its quarter of the chart. */
 function Legend({ fan, onPick, hidden }: { fan: Fan; onPick: (n: number) => void; hidden: boolean }) {
   const tree = useTree();
@@ -391,7 +391,7 @@ function Legend({ fan, onPick, hidden }: { fan: Fan; onPick: (n: number) => void
     <ul className="legend" aria-label="Family lines" style={hidden ? { visibility: 'hidden' } : undefined}>
       {[0, 1, 2, 3].map((n) => {
         const slot = fan.rows[2]?.get(n);
-        const name = slot?.id ? displayName(tree.people[slot.id]) : LINE_OF[n];
+        const name = slot?.id ? displayName(tree.people[slot.id]) : sideNames(tree)[n];
         return (
           <li key={n}>
             <button type="button" onClick={() => onPick(n)} title={`Zoom to ${name}'s line`}>
@@ -445,7 +445,7 @@ async function savePoster(from: Scene, title: string) {
   const W = [1100, 1100, 1100, 1100, 1300, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4000][fan.gens];
   const [w, head] = [W, W * 0.07];
   const h = Math.round(W * 0.78);
-  const geo = fitFan(w, h - head, fan.gens, 'auto', W * 0.03);
+  const geo = fitFan(w, h - head, fan.gens, 'auto', W * 0.03, fan.pair);
   // Phones refuse pictures over about 16 million pixels.
   const dpr = Math.min(4, Math.sqrt(16e6 / (w * h)));
   const c = document.createElement('canvas');

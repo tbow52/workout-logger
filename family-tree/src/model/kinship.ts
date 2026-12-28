@@ -1,6 +1,6 @@
 import { dateKey, yearLabel, yearOf } from './dates';
 import { EVENTS } from './events';
-import { birthName } from './names';
+import { birthName, firstName } from './names';
 import type { ChildKind, DateValue, Doc, Family, ID, LifeEvent, Person, Story, Tree } from './types';
 
 export interface ParentRef {
@@ -419,12 +419,71 @@ export function isDoubtful(tree: Tree, fromId: ID, toId: ID): boolean {
   return plain(firm) !== plain(tree);
 }
 
-/** "your grandfather", "maybe your grandfather", "you", or an honest "not linked to you yet". */
+/** The father and mother the tree starts from, when it starts from a couple and both are known. */
+export function startPair(tree: Tree): [ID, ID] | undefined {
+  const { rootId, start } = tree.meta.tree;
+  if (start !== 'parents' || !rootId || !tree.people[rootId]) return undefined;
+  const { father, mother } = parentsOf(tree, rootId);
+  return father && mother && [father.id, mother.id];
+}
+
+/** The one person in the middle of the tree. Undefined when it starts from a couple. */
+export const startPerson = (tree: Tree): ID | undefined => (startPair(tree) ? undefined : tree.meta.tree.rootId);
+
+/** "Anna", or "Anna and Erik" when the tree starts from a couple. */
+export const startName = (tree: Tree): string =>
+  (startPair(tree) ?? [tree.meta.tree.rootId!]).map((id) => firstName(tree.people[id])).join(' and ');
+
+/** Generations above the start, for direct ancestors. Whoever the tree starts from is 0. */
+export function startDepths(tree: Tree): Map<ID, number> {
+  const root = tree.meta.tree.rootId;
+  if (!root) return new Map();
+  const depth = ancestorDepths(tree, root);
+  if (!startPair(tree)) return depth;
+  return new Map([...depth].filter(([, d]) => d > 0).map(([id, d]) => [id, d - 1]));
+}
+
+/** Where each of the four lines begins, for when the grandparent's name isn't known. */
+export function sideNames(tree: Tree): string[] {
+  const [father, mother] = startPair(tree)?.map((id) => firstName(tree.people[id])) ?? ['Father', 'Mother'];
+  return [`${father}'s father`, `${father}'s mother`, `${mother}'s father`, `${mother}'s mother`];
+}
+
+/** "Erik's grandfather", or "Erik and Anna's daughter" for someone who descends from both. */
+function relationToPair(tree: Tree, pair: [ID, ID], toId: ID): string {
+  const names = pair.map((id) => firstName(tree.people[id]));
+  if (pair.includes(toId)) {
+    const n = pair[0] === toId ? 1 : 0;
+    return `${names[n]}'s ${relationship(tree, pair[n], toId) ?? 'partner'}`;
+  }
+  // A link that only runs through the other one of the couple is better told from that one.
+  const links = pair.map((id) => {
+    const r = relationship(tree, id, toId);
+    return r?.startsWith('your ') ? undefined : r;
+  });
+  if (!links[0] && !links[1]) {
+    const by = pair.findIndex((id) => relationship(tree, id, toId));
+    return by < 0 ? 'not linked to them yet' : relationship(tree, pair[by], toId)!.replace('your ', `${names[by]}'s `);
+  }
+  const both = links[0] !== undefined && links[0] === links[1];
+  const n = links[0] !== undefined ? 0 : 1;
+  const link = links[n]!;
+  const whose = `${both ? names.join(' and ') : names[n]}'s`;
+  const doubt = isDoubtful(tree, pair[n], toId) ? 'maybe ' : '';
+  return doubt + (link.includes(' of your ') ? link.replace(' of your ', ` of ${whose} `) : `${whose} ${link}`);
+}
+
+/**
+ * "your grandfather", "maybe your grandfather", "you", or an honest "not linked to you yet".
+ * Told from the couple by name when the tree starts from one.
+ */
 export function relationLabel(tree: Tree, toId: ID): string {
   const root = tree.meta.tree.rootId;
   if (!root) return '';
   const { relations } = indexOf(tree);
   let label = relations.get(toId);
+  const pair = startPair(tree);
+  if (label === undefined && pair) relations.set(toId, (label = relationToPair(tree, pair, toId)));
   if (label === undefined) {
     const r = relationship(tree, root, toId);
     label = !r ? 'not linked to you yet' : r === 'you' ? r : `${isDoubtful(tree, root, toId) ? 'maybe ' : ''}${r.startsWith('your ') ? '' : 'your '}${r}`;

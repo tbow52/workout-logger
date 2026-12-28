@@ -1,4 +1,4 @@
-import { ancestorDepths, indexOf, isDoubtful, type Line } from '../model/kinship';
+import { ancestorDepths, indexOf, isDoubtful, sideNames, startDepths, type Line } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useTree } from '../store/store';
@@ -10,7 +10,7 @@ export type Who = 'all' | 'direct' | '0' | '1' | '2' | '3';
 export function chooser(tree: Tree, who: Who): (id: ID) => boolean {
   if (who === 'all') return () => true;
   if (who === 'direct') {
-    const depth = ancestorDepths(tree, tree.meta.tree.rootId!);
+    const depth = startDepths(tree);
     return (id) => depth.has(id);
   }
   const { lineOf } = indexOf(tree);
@@ -22,7 +22,7 @@ export function chooser(tree: Tree, who: Who): (id: ID) => boolean {
 export function lineNames(tree: Tree, markDoubt = false): string[] {
   const { lineOf } = indexOf(tree);
   const root = tree.meta.tree.rootId!;
-  const names = ["Father's father", "Father's mother", "Mother's father", "Mother's mother"];
+  const names = sideNames(tree);
   for (const [id, d] of ancestorDepths(tree, root)) {
     const l = lineOf.get(id);
     if (d === 2 && typeof l === 'number') names[l] = displayName(tree.people[id]) + (markDoubt && isDoubtful(tree, root, id) ? '?' : '');

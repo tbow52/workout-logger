@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { showInChart } from '../fan/FanView';
-import { parentsOf } from '../model/kinship';
+import { parentsOf, startPair } from '../model/kinship';
 import { displayName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useTree } from '../store/store';
@@ -37,9 +37,10 @@ export function MiniFan({ id }: { id: ID }) {
   const tree = useTree();
   const tint = TINTS[useDark() ? 'dark' : 'light'];
   const at = useMemo(() => positionOf(tree, id), [tree, id]);
-  if (!at) return null;
+  const pair = !!startPair(tree);
+  if (!at || (pair && !at.g)) return null;
   const rings = Math.max(3, at.g);
-  const R = 44, r0 = 9, step = (R - r0) / rings;
+  const R = 44, r0 = pair ? 0 : 9, step = (R - r0) / rings;
   const arc = (g: number, i: number, n: number) => {
     const [a, b] = [Math.PI + (Math.PI * i) / n, Math.PI + (Math.PI * (i + 1)) / n];
     const [p, q] = [r0 + step * (g - 1) + 0.6, r0 + step * g - 0.6];
@@ -56,7 +57,7 @@ export function MiniFan({ id }: { id: ID }) {
       <svg viewBox="0 0 92 56" width="92" height="56" aria-hidden>
         {Array.from({ length: rings }, (_, n) => <path key={`r${n}`} d={arc(n + 1, 0, 1)} className="ring" />)}
         {path}
-        <circle cx="46" cy="46" r="7.5" className="mid" />
+        {!pair && <circle cx="46" cy="46" r="7.5" className="mid" />}
       </svg>
     </button>
   );

@@ -1,5 +1,5 @@
 import {
-  ArrowUpToLine, BadgeQuestionMark, BookOpenText, Camera, ChevronLeft, CircleCheck, Combine, Crosshair, FileCheck2, FilePlus2, Pencil, Plus, Sparkles, Square, Trash2, X,
+  ArrowUpToLine, BadgeQuestionMark, BookOpenText, Camera, ChevronLeft, CircleCheck, Combine, Crosshair, FileCheck2, FilePlus2, Pencil, Plus, Sparkles, Square, Trash2, UsersRound, X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ClaudeError, useClaude, type Claude } from '../ai/claude';
@@ -11,7 +11,7 @@ import { addFiles } from '../files/intake';
 import { formatDate, yearLabel, yearsBetween } from '../model/dates';
 import { DOC_KINDS, EVENTS, eventLabel } from '../model/events';
 import {
-  birthLike, childrenOf, eventsOf, indexOf, lifespan, livingState, parentRefs, parentsOf, partnersOf, placeName, relationLabel, siblingsOf, type PlacedEvent,
+  birthLike, childrenOf, eventsOf, indexOf, lifespan, livingState, parentRefs, parentsOf, partnersOf, placeName, relationLabel, siblingsOf, startPair, startPerson, type PlacedEvent,
 } from '../model/kinship';
 import { birthName, displayName, firstName, fullName } from '../model/names';
 import { newId, nowIso, type EventType, type ID, type Person, type Question, type Story } from '../model/types';
@@ -41,6 +41,7 @@ export function Profile({ id }: { id: ID }) {
   const docs = indexOf(tree).docsOf.get(id) ?? [];
   const questions = Object.values(tree.questions).filter((q) => q.people.includes(id));
   const edit = canEdit();
+  const up = parentsOf(tree, id);
   const maiden = birthName(p);
   const others = p.names.slice(1).filter((n) => n !== maiden);
   const tabs: [Tab, string, number][] = [['life', 'Life', 0], ['stories', 'Stories', stories.length], ['sources', 'Sources', docs.length], ['notes', 'Notes', (p.notes?.length ?? 0) + questions.filter((q) => !q.done).length]];
@@ -53,8 +54,9 @@ export function Profile({ id }: { id: ID }) {
           {edit && <IconButton label="Edit name and details" icon={Pencil} onClick={() => openSheet({ type: 'names', person: id })} />}
           <Menu label="More" icon={DotsIcon} items={[
             { label: 'Show in the chart', icon: Crosshair, run: () => showInChart(id) },
-            { label: 'Center the chart here', icon: ArrowUpToLine, run: () => go({ view: 'tree', center: id === tree.meta.tree.rootId ? undefined : id, person: id, peek: true }) },
-            edit && { label: 'Start the whole tree here', hint: 'Changes the four colored lines for everyone', icon: CircleCheck, run: () => save('change the starting person', `The tree now starts from ${firstName(p)}.`, (t) => void (t.meta.tree.rootId = id)) },
+            { label: 'Center the chart here', icon: ArrowUpToLine, run: () => go({ view: 'tree', center: id === startPerson(tree) ? undefined : id, person: id, peek: true }) },
+            edit && id !== startPerson(tree) && { label: 'Start the whole tree here', hint: 'Changes the four colored lines for everyone', icon: CircleCheck, run: () => save('change the starting person', `The tree now starts from ${firstName(p)}.`, (t) => { t.meta.tree.rootId = id; delete t.meta.tree.start; }) },
+            edit && !!up.father && !!up.mother && !(id === tree.meta.tree.rootId && startPair(tree)) && { label: 'Start the tree from their parents', hint: 'Puts both parents in the middle, side by side', icon: UsersRound, run: () => save('change where the tree starts', `The tree now starts from ${firstName(tree.people[up.father!.id])} and ${firstName(tree.people[up.mother!.id])}.`, (t) => { t.meta.tree.rootId = id; t.meta.tree.start = 'parents'; }) },
             edit && { label: 'Join with a duplicate', icon: Combine, run: () => openSheet({ type: 'merge', person: id }) },
             edit && { label: 'Remove from the tree', icon: Trash2, bad: true, run: () => openSheet({ type: 'remove-person', person: id }) },
           ]} />
