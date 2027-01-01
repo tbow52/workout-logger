@@ -71,7 +71,12 @@ export class PageBackend implements Backend {
   asking = false;
 
   /** File storage and edit rights arrive after the tree does, so both can change once. */
-  constructor(private db: PageDb, public assets: PageAssets | null, public canEdit: boolean) {}
+  constructor(private db: PageDb, public assets: PageAssets | null, public owner: boolean) {}
+
+  private locked = false;
+  get canEdit(): boolean {
+    return this.owner && !this.locked;
+  }
 
   get canUpload(): boolean {
     return this.canEdit && !!this.assets;
@@ -130,6 +135,7 @@ export class PageBackend implements Backend {
       }
       this.home.set(table, home);
     }
+    this.locked = !!(tree as unknown as Tree).meta.tree.locked;
     return tree as unknown as Tree;
   }
 

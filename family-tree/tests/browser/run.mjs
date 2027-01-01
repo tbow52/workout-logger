@@ -47,6 +47,31 @@ async function open({ hash = '#tree', docs = smallFamily(), answers, services = 
     log: () => page.evaluate(() => ({ writes: window.__fake.log.sets + window.__fake.log.updates, saved: window.__fake.log.saved.map((s) => s.filename), samples: window.__fake.log.samples })),
   };
 }
+/** Walks the app and finds nothing that adds, edits or asks for facts. */
+async function onlyLooks(a) {
+  await a.button(/About this tree/).waitFor();
+  assert.equal(await a.page.getByText(/Fill in what you know|open question/).count(), 0);
+  await a.page.waitForTimeout(600);
+  assert.equal(await a.page.getByRole('button', { name: 'Add', exact: true }).count(), 0);
+  await a.button('More').click();
+  assert.equal(await a.page.getByText(/Back up or export|Rename this tree|sample family/).count(), 0);
+  await a.page.keyboard.press('Escape');
+  for (const view of ['Documents', 'Timeline', 'Map', 'People']) {
+    await a.tab(view);
+    await a.page.waitForTimeout(250);
+    assert.equal(await a.page.getByRole('button', { name: /^(Add|Edit|Remove|Rename|Place it)/ }).count(), 0, view);
+  }
+  await a.tab('People');
+  await a.page.getByRole('link', { name: /Dora Ellery/ }).click();
+  await a.page.getByRole('heading', { name: 'Dora Ellery' }).waitFor();
+  assert.equal(await a.page.locator('.chip.add, [aria-label^="Edit"]').count(), 0);
+  for (const tab of ['stories', 'sources', 'notes']) {
+    await a.page.locator(`#tab-${tab}`).click();
+    assert.equal(await a.page.locator('#tab-body .btn, #tab-body textarea').count(), 0, tab);
+  }
+  assert.equal((await a.log()).writes, 0);
+  return a;
+}
 const png = async () => {
   const page = await browser.newPage({ viewport: { width: 700, height: 460 } });
   await page.setContent(`<body style="font:24px serif;padding:40px;background:#f1e8d2"><p>${reading.original.replace(/\n/g, '<br>')}</p>`);
@@ -415,29 +440,12 @@ const checks = {
     return a;
   },
 
-  'phone: someone who may only look sees no way to change things': async () => {
-    const a = await open({ ...PHONE, canEdit: false });
-    await a.button(/About this tree/).waitFor();
-    await a.page.waitForTimeout(600);
-    assert.equal(await a.page.getByRole('button', { name: 'Add', exact: true }).count(), 0);
-    await a.button('More').click();
-    assert.equal(await a.page.getByText(/Back up or export|Rename this tree|sample family/).count(), 0);
-    await a.page.keyboard.press('Escape');
-    for (const view of ['Documents', 'Timeline', 'Map', 'People']) {
-      await a.tab(view);
-      await a.page.waitForTimeout(250);
-      assert.equal(await a.page.getByRole('button', { name: /^(Add|Edit|Remove|Rename|Place it)/ }).count(), 0, view);
-    }
-    await a.tab('People');
-    await a.page.getByRole('link', { name: /Dora Ellery/ }).click();
-    await a.page.getByRole('heading', { name: 'Dora Ellery' }).waitFor();
-    assert.equal(await a.page.locator('.chip.add, [aria-label^="Edit"]').count(), 0);
-    for (const tab of ['stories', 'sources', 'notes']) {
-      await a.page.locator(`#tab-${tab}`).click();
-      assert.equal(await a.page.locator('#tab-body .btn, #tab-body textarea').count(), 0, tab);
-    }
-    assert.equal((await a.log()).writes, 0);
-    return a;
+  'phone: someone who may only look sees no way to change things': async () => onlyLooks(await open({ ...PHONE, canEdit: false })),
+
+  'phone: a locked tree is only for looking, for its owner too': async () => {
+    const docs = smallFamily();
+    Object.values(docs['meta/tree'].items)[0].locked = true;
+    return onlyLooks(await open({ ...PHONE, docs }));
   },
 
   'phone: explains itself when there is no storage': async () => {

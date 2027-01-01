@@ -323,6 +323,8 @@ export interface Meta {
   rootId?: ID;
   /** Puts that person's parents in the middle side by side, and words every relation from them. */
   start?: 'parents';
+  /** The app only shows this tree, to its owner too. Changes are made straight in its database. */
+  locked?: boolean;
   schema: 1;
 }
 

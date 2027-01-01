@@ -24,7 +24,7 @@ export async function openHome(): Promise<boolean> {
     // Everyone may only look until the host says this is the owner. It says nothing at all about what
     // someone invited from outside may write, so that can't be asked instead.
     void service<PageUser>('user').then(async (u) => {
-      backend.canEdit = (await u?.isOwner().catch(() => false)) === true;
+      backend.owner = (await u?.isOwner().catch(() => false)) === true;
       backend.asking = false;
       mine.refresh();
     });

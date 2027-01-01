@@ -35,7 +35,7 @@ export function Overview() {
     <div className="panel-in overview">
       <header>
         <h1><span>{plural(people.length, 'person', 'people')},</span> <span>{plural(depth, 'generation')} back</span></h1>
-        <p>{nextStep(tree, depth)}</p>
+        {canEdit() && <p>{nextStep(tree, depth)}</p>}
         {saga && <div className="row"><Button icon={BookOpenText} onClick={() => { closeSheet(); openStory(saga); }}>The family story</Button></div>}
       </header>
       {canEdit() && <QuickFacts />}

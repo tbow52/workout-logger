@@ -171,7 +171,7 @@ function OverviewBar({ hidden }: { hidden: boolean }) {
   const n = Object.keys(tree.people).length, q = openQuestions(tree).length;
   return (
     <button type="button" className="overview-bar" style={hidden ? { visibility: 'hidden' } : undefined} onClick={() => openSheet({ type: 'overview' })}>
-      <span><b>{canEdit() ? 'Fill in what you know' : 'About this tree'}</b><small>{[plural(n, 'person', 'people'), q > 0 && plural(q, 'open question')].filter(Boolean).join(', ')}</small></span>
+      <span><b>{canEdit() ? 'Fill in what you know' : 'About this tree'}</b><small>{[plural(n, 'person', 'people'), canEdit() && q > 0 && plural(q, 'open question')].filter(Boolean).join(', ')}</small></span>
       <span className="btn line" aria-hidden>Open</span>
     </button>
   );
