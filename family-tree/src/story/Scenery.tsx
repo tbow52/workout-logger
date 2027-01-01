@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { seeded } from '../sample/seeded';
 import { calm } from '../theme';
+import { giveBack, useGiveBack } from '../ui/canvas';
 import { air, type Air } from './art/moving';
 import type { Layout, Moving, Point } from './art/kit';
 import { BLEED, SCENES, stageFor, type Size } from './art/scenes';
@@ -94,6 +95,15 @@ function draw(art: string, mood: string | undefined, size: Size): Painted {
 
 /** The last few pictures, so that the next one is ready before it's wanted. */
 const kept = new Map<string, Painted>();
+/** Let go while still on the page, so `Layer` gives them back when they leave it. */
+const leaving = new WeakSet<HTMLCanvasElement>();
+function letGo(key: string): void {
+  for (const c of kept.get(key)!.layers) {
+    if (c.isConnected) leaving.add(c);
+    else giveBack(c);
+  }
+  kept.delete(key);
+}
 export function painted(art: string, mood: string | undefined, flip: boolean | undefined, size: Size): Painted {
   // One canvas can only be in one place, so a mirrored picture has its own.
   const key = [nameOf(art), mood, !!flip, size.w, size.h].join(' ');
@@ -101,10 +111,10 @@ export function painted(art: string, mood: string | undefined, flip: boolean | u
   kept.delete(key);
   kept.set(key, found);
   // A phone has room for only so many full-screen canvases.
-  while (kept.size > 4) kept.delete(kept.keys().next().value!);
+  while (kept.size > 4) letGo(kept.keys().next().value!);
   return found;
 }
-export const forgetPictures = (): void => kept.clear();
+export const forgetPictures = (): void => [...kept.keys()].forEach(letGo);
 
 /** Draws a picture flat, for a page to read. */
 export function drawCard(el: HTMLCanvasElement, art: string, mood: string | undefined, size: Size): Pick<Painted, 'points' | 'cx' | 'u'> {
@@ -123,8 +133,13 @@ const px = (v: number) => `${v.toFixed(1)}px`;
 const Layer = ({ canvas, className, children }: { canvas: HTMLCanvasElement; className: string; children?: ReactNode }) => {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    box.current!.prepend(canvas);
-    return () => canvas.remove();
+    const el = box.current!;
+    el.prepend(canvas);
+    return () => {
+      // The next picture may be the same one, and have it already.
+      if (canvas.parentNode === el) canvas.remove();
+      if (leaving.has(canvas) && !canvas.isConnected) giveBack(canvas);
+    };
   }, [canvas]);
   return <div className={`scenery-layer ${className}`} ref={box}>{children}</div>;
 };
@@ -163,6 +178,7 @@ function Weather({ moving, size, still, cue }: { moving: Moving[]; size: Size; s
   const el = useRef<HTMLCanvasElement>(null), sky = useRef<Air>(null), time = useRef(20), come = useRef(new Map<string, number>());
   const dpr = Math.min(1.5, densityFor(size.w)), quiet = calm();
   const show = () => sky.current?.draw(time.current, (name) => come.current.get(name) ?? 0);
+  useGiveBack(el);
   useLayoutEffect(() => {
     sky.current = air(el.current!, moving, { w: size.w, h: size.h, dpr }, { x: size.w * BLEED, y: size.h * BLEED });
     show();

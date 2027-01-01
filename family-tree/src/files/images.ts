@@ -1,3 +1,5 @@
+import { giveBack } from '../ui/canvas';
+
 /** Opening, shrinking and cutting up pictures, all inside the browser. */
 
 export type Picture = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
@@ -22,6 +24,7 @@ export async function openPicture(blob: Blob): Promise<Picture> {
 }
 export const closePicture = (p: Picture): void => {
   if ('close' in p) p.close();
+  else if ('getContext' in p) giveBack(p);
 };
 
 interface Part {
@@ -44,8 +47,7 @@ export async function toJpeg(p: Picture, scale = 1, part?: Part, quality = 0.88)
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(p, from.x, from.y, from.w, from.h, 0, 0, c.width, c.height);
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', quality));
-  // Phones keep canvas memory until it's given back.
-  [c.width, c.height] = [0, 0];
+  giveBack(c);
   if (!blob) throw new Error('This browser ran out of memory for that picture.');
   return blob;
 }

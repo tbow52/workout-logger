@@ -3,6 +3,7 @@ import 'd3-transition';
 import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior } from 'd3-zoom';
 import { FileText, Maximize, Minus, Plus, RotateCw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { closePicture } from '../files/images';
 import type { Doc } from '../model/types';
 import { store } from '../store/store';
 import { calm } from '../theme';
@@ -110,7 +111,7 @@ function usePage(doc: Doc, file: number, page: number) {
     else if (f.type !== 'application/pdf') store().backend.fileUrl(f.key).then(show, () => live && setState({ failed: 'This scan is no longer stored.' }));
     else {
       pagePicture(store(), doc, file, page, Math.min(2600, Math.max(1400, innerWidth * devicePixelRatio)))
-        .then((c) => new Promise<Blob | null>((ok) => (c as HTMLCanvasElement).toBlob(ok, 'image/jpeg', 0.92)))
+        .then((c) => new Promise<Blob | null>((ok) => (c as HTMLCanvasElement).toBlob((b) => (closePicture(c), ok(b)), 'image/jpeg', 0.92)))
         .then((b) => {
           if (b && live) show((made = URL.createObjectURL(b)));
         }, () => live && setState({ failed: "This page couldn't be drawn." }));

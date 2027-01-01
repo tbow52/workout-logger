@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadDetail, loadWorld } from '../map/world';
 import { calm } from '../theme';
+import { useGiveBack } from '../ui/canvas';
 import { lookAtAll, paintRoads, travel, type Frame, type Roads, type Way } from './art/roads';
 import { useFrames } from './Scenery';
 
@@ -30,6 +31,7 @@ export function RoadMap({ ways, size, seconds, still, follow, whole, names }: {
   // Somebody who steps along with the clock stopped sees the whole road at once.
   const el = useRef<HTMLCanvasElement>(null), time = useRef(still ? seconds : 0), loaded = useLand(), quiet = calm() || !!whole;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  useGiveBack(el);
   const way = useMemo(() => (follow ? travel(ways[0].stops, size) : undefined), [follow, ways, size]);
   const all = useMemo(() => lookAtAll(ways, size), [ways, size]);
   const show = () => {

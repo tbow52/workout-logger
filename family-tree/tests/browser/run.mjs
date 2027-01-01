@@ -363,6 +363,42 @@ const checks = {
     return a;
   },
 
+  'phone: a long story gives back the pictures it has finished with': async () => {
+    const arts = ['sky', 'harbor', 'sea', 'bluffs', 'prairie', 'farmhouse', 'church', 'village', 'depot', 'mine', 'lake', 'city'];
+    const docs = familyWithStory();
+    docs['sagas/b1'].items.over.parts = [{ id: 'way', title: 'The long way', scenes: arts.map((art, i) => ({ art, beats: [{ text: `Mile ${i + 1}.` }] })) }];
+    const a = await open({ ...PHONE, docs, hash: '#story' });
+    await a.button(/^Watch/).waitFor();
+    await a.page.evaluate(() => {
+      const make = document.createElement.bind(document);
+      window.canvases = [];
+      document.createElement = (...of) => {
+        const el = make(...of);
+        if (of[0] === 'canvas') window.canvases.push(el);
+        return el;
+      };
+    });
+    await a.button(/^Watch/).click();
+    await a.page.keyboard.press('p');
+    // All the way there, and back again.
+    for (const key of ['ArrowRight', 'ArrowLeft']) for (const art of arts) {
+      await a.page.keyboard.press(key);
+      await a.page.waitForTimeout(60);
+      const { shown, under, held } = await a.page.evaluate(() => {
+        const shots = [...document.querySelectorAll('.shot')];
+        return {
+          shown: [...shots.at(-1).querySelectorAll('canvas')].map((c) => c.width * c.height),
+          under: shots.slice(0, -1).map((s) => getComputedStyle(s).opacity),
+          held: window.canvases.reduce((n, c) => n + c.width * c.height * 4, 0) / 2 ** 20,
+        };
+      });
+      assert.ok(shown.length > 2 && shown.every(Boolean), `the picture is there, ${key} ${art}`);
+      assert.ok(under.every((o) => o === '1'), `nothing dark in between, ${key} ${art}`);
+      assert.ok(held < 50, `${Math.round(held)} MB held, ${key} ${art}`);
+    }
+    return a;
+  },
+
   'computer: the sample family leaves the real tree alone': async () => {
     const a = await open(COMPUTER);
     await a.page.getByText('Ellery family tree').first().waitFor();

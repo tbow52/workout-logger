@@ -7,6 +7,7 @@ import { displayName } from '../model/names';
 import type { ID, Saga, SagaBeat, SagaPart } from '../model/types';
 import { useTree } from '../store/store';
 import { calm } from '../theme';
+import { giveBack } from '../ui/canvas';
 import { Modal, useFileUrl } from '../ui/kit';
 import { bright, type Way } from './art/roads';
 import type { Size } from './art/scenes';
@@ -153,10 +154,11 @@ export function TreeReveal({ width, still }: { width: number; still: boolean }) 
   }, [tree, root, width]);
   useLayoutEffect(() => {
     if (!chart || !el.current) return;
-    const dpr = Math.min(3, window.devicePixelRatio || 1), c = el.current.getContext('2d')!;
-    el.current.width = Math.round(width * dpr);
-    el.current.height = Math.round(chart.height * dpr);
-    drawFan(c, { tree, fan: chart.fan, geo: chart.geo, view: { k: 1, x: 0, y: 0 }, w: width, h: chart.height, dpr, dark: true, shade: 'generation', canEdit: false, portrait: () => undefined });
+    const dpr = Math.min(3, window.devicePixelRatio || 1), c = el.current;
+    c.width = Math.round(width * dpr);
+    c.height = Math.round(chart.height * dpr);
+    drawFan(c.getContext('2d')!, { tree, fan: chart.fan, geo: chart.geo, view: { k: 1, x: 0, y: 0 }, w: width, h: chart.height, dpr, dark: true, shade: 'generation', canEdit: false, portrait: () => undefined });
+    return () => giveBack(c);
   }, [chart, tree, width, ready]);
   if (!chart) return null;
   return <canvas ref={el} className={`reveal ${still ? 'still' : ''}`} style={{ width, height: chart.height, '--at': `${chart.geo.cx}px ${chart.geo.cy}px`, '--far': `${Math.round(width * 0.56)}px` } as CSSProperties} aria-hidden />;

@@ -230,7 +230,8 @@ function Shots({ saga, step, size, still }: { saga: Saga; step: Step; size: Size
     const t = setTimeout(() => setShots((s) => s.slice(-1)), calm() ? 0 : 1000);
     return () => clearTimeout(t);
   }, [shots]);
-  return <>{shots.map((s) => <div key={s.id} className={`shot ${s.id ? 'come' : ''}`}><Picture saga={saga} step={s.step} size={size} still={still || s.id !== top.id} /></div>)}</>;
+  // Somebody in a hurry may leave a picture that is still coming up. It's whole from then on, or the screen would go dark.
+  return <>{shots.map((s) => <div key={s.id} className={`shot ${s.id && s.id === top.id ? 'come' : ''}`}><Picture saga={saga} step={s.step} size={size} still={still || s.id !== top.id} /></div>)}</>;
 }
 
 function Picture({ saga, step, size, still }: { saga: Saga; step: Step; size: Size; still: boolean }) {

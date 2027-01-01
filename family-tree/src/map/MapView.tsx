@@ -14,6 +14,7 @@ import type { ID } from '../model/types';
 import { save } from '../person/forms';
 import { useTree } from '../store/store';
 import { calm, useDark } from '../theme';
+import { useGiveBack } from '../ui/canvas';
 import { Button, canEdit, IconButton, plural, Segmented } from '../ui/kit';
 import { TYPES, WHAT, type What } from '../views/timeline';
 import { chooser, LineKey, WhoPick, type Who } from '../views/who';
@@ -95,6 +96,8 @@ function Atlas({ prefs, chosen, setChosen, placing, setPlacing, year, setYear }:
   const box = useRef<HTMLDivElement>(null);
   const land = useRef<HTMLCanvasElement>(null);
   const top = useRef<HTMLCanvasElement>(null);
+  useGiveBack(land);
+  useGiveBack(top);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [level, setLevel] = useState(0);
   const [, setLoaded] = useState(0);

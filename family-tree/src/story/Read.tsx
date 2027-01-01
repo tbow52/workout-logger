@@ -1,6 +1,7 @@
 import { ArrowRight, List, Play, X } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Saga, SagaScene } from '../model/types';
+import { giveBack } from '../ui/canvas';
 import { Button, IconButton } from '../ui/kit';
 import type { Size } from './art/scenes';
 import { Cues } from './Cues';
@@ -116,7 +117,7 @@ function Card({ scene, size }: { scene: SagaScene; size: Size }) {
   useLayoutEffect(() => {
     const c = el.current!;
     setDrawn(drawCard(c, scene.art, scene.mood, size));
-    return () => void (c.width = 0);
+    return () => giveBack(c);
   }, [scene, size]);
   const beat = scene.beats.findLast((b) => STILL.includes(b.show ?? ''));
   return (

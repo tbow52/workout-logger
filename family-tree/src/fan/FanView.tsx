@@ -11,6 +11,7 @@ import { displayName, firstName } from '../model/names';
 import type { ID, Tree } from '../model/types';
 import { useStoreInstance, useTree } from '../store/store';
 import { calm, INK, lineFill, useDark } from '../theme';
+import { giveBack, useGiveBack } from '../ui/canvas';
 import { Button, canEdit, IconButton, openPerson, plural, portraitKey, Segmented } from '../ui/kit';
 import { drawFan, forgetWidths, namesOf, repeatText, type Scene } from './draw';
 import { AncestorList } from './AncestorList';
@@ -116,6 +117,7 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
   const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  useGiveBack(canvas);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<Place & { x: number; y: number }>();
   const [focus, setFocus] = useState<Place>();
@@ -467,6 +469,7 @@ async function savePoster(from: Scene, title: string) {
   ctx.font = `650 ${W * 0.032}px "Instrument Sans Variable", system-ui, sans-serif`;
   ctx.fillText(title, W * 0.03, W * 0.055);
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
+  giveBack(c);
   if (!blob) toast("This browser couldn't make a picture that size.", { bad: true });
   else await saveFile(`${title}.png`, blob);
 }
