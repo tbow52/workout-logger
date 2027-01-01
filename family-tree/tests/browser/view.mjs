@@ -59,6 +59,7 @@ const checks = {
     await a.page.keyboard.press('Escape');
     await a.page.getByRole('link', { name: /Walt Ellery/ }).click();
     await a.page.getByRole('heading', { name: 'Walt Ellery' }).waitFor();
+    assert.equal(await a.page.getByText('Still to find out').count(), 0, 'no empty list of questions');
     assert.equal(await a.page.locator('.chip.add, [aria-label^="Edit"]').count(), 0);
     onlyReads(a);
     return a;

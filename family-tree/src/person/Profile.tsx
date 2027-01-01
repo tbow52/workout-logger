@@ -424,11 +424,13 @@ function Notes({ p, questions }: { p: Person; questions: Question[] }) {
           </div>
         )}
       </section>
-      <section>
-        <h2>Still to find out</h2>
-        <QuestionList list={questions} />
-        {edit && <div className="ideas"><button type="button" className="chip add" onClick={() => openSheet({ type: 'question', person: p.id })}><Plus size={15} aria-hidden />Question</button></div>}
-      </section>
+      {(edit || questions.length > 0) && (
+        <section>
+          <h2>Still to find out</h2>
+          <QuestionList list={questions} />
+          {edit && <div className="ideas"><button type="button" className="chip add" onClick={() => openSheet({ type: 'question', person: p.id })}><Plus size={15} aria-hidden />Question</button></div>}
+        </section>
+      )}
     </>
   );
 }

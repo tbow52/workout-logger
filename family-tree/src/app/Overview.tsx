@@ -54,11 +54,13 @@ export function Overview() {
           {issues.length > 5 && !all && <Button kind="plain" onClick={() => setAll(true)}>Show all {issues.length}</Button>}
         </section>
       )}
-      <section>
-        <h2>Still to find out</h2>
-        {questions.length > 0 ? <QuestionList list={questions} people /> : <p className="quiet">Keep a list of what you'd like to confirm, so it doesn't get lost.</p>}
-        {canEdit() && <div className="ideas"><button type="button" className="chip add" onClick={() => openSheet({ type: 'question' })}><Plus size={15} aria-hidden />Question</button></div>}
-      </section>
+      {(canEdit() || questions.length > 0) && (
+        <section>
+          <h2>Still to find out</h2>
+          {questions.length > 0 ? <QuestionList list={questions} people /> : <p className="quiet">Keep a list of what you'd like to confirm, so it doesn't get lost.</p>}
+          {canEdit() && <div className="ideas"><button type="button" className="chip add" onClick={() => openSheet({ type: 'question' })}><Plus size={15} aria-hidden />Question</button></div>}
+        </section>
+      )}
     </div>
   );
 }
