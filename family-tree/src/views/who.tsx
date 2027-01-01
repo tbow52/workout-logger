@@ -25,7 +25,7 @@ export function lineNames(tree: Tree, markDoubt = false): string[] {
   const names = sideNames(tree);
   for (const [id, d] of ancestorDepths(tree, root)) {
     const l = lineOf.get(id);
-    if (d === 2 && typeof l === 'number') names[l] = displayName(tree.people[id]) + (markDoubt && isDoubtful(tree, root, id) ? '?' : '');
+    if (d === 2 && typeof l === 'number') names[l] = displayName(tree.people[id]) + (markDoubt && isDoubtful(tree, root, id) ? ' (not confirmed)' : '');
   }
   return names;
 }

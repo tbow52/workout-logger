@@ -204,6 +204,21 @@ describe('a tree that starts from a couple', () => {
     }
   });
 
+  it('carries the doubt about a link to everyone beyond it, and no one else', () => {
+    const shaky = threeGenerations();
+    person(shaky, 'gg', 'Olof/Hale', 'M');
+    person(shaky, 'ggg', 'Nils/Hale', 'M');
+    family(shaky, 'fa', ['gg'], ['ff']);
+    family(shaky, 'fb', ['ggg'], ['gg']);
+    const at = (t: typeof shaky, id: string) => findSlot(buildFan(t, 'me', 4, true), id)!;
+    expect(at(shaky, 'ggg').doubt).toBeUndefined();
+    shaky.families.fa.children[0].unsure = ['gg'];
+    expect(at(shaky, 'gg')).toMatchObject({ unsure: true, doubt: true });
+    expect(at(shaky, 'ggg').doubt).toBe(true);
+    expect(at(shaky, 'ggg').unsure).toBeUndefined();
+    for (const id of ['dad', 'mom', 'ff', 'mm']) expect(at(shaky, id).doubt).toBeUndefined();
+  });
+
   it('finds people along the flat edge and nobody below it', () => {
     const geo = fitFan(800, 500, 3, 14, true);
     expect(placeAt(geo, -300, 0)).toMatchObject({ i: 0 });

@@ -94,6 +94,7 @@ function ChartSheet() {
   return (
     <Modal title="Chart" onClose={closeSheet} footer={<Button kind="solid" onClick={closeSheet}>Done</Button>}>
       <div className="stack"><ChartOptions prefs={prefs} setPrefs={setPrefs} gens={generationsShown(tree, center, prefs.gens)} pair={!route.center && !!startPair(tree)} /></div>
+      <p className="quiet">A dashed outline means nobody has confirmed that person is the parent. Everyone beyond it is faded, because they depend on that link.</p>
       <Button icon={ImageDown} onClick={() => { closeSheet(); window.dispatchEvent(new Event('family-poster')); }}>Save the chart as a picture</Button>
     </Modal>
   );

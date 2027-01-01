@@ -54,12 +54,13 @@ export function AncestorList({ center, gens, pair }: { center: ID; gens: number;
   function Known({ slot }: { slot: Slot }) {
     const p = tree.people[slot.id!];
     const link = pair ? relationLabel(tree, p.id) : relationship(tree, center, p.id);
-    const more = [link === 'you' ? '' : link, lifespan(p), placeName(tree, birthLike(p)?.placeId)];
+    // The label from a couple already says "maybe".
+    const more = [link === 'you' ? '' : slot.doubt && !pair ? `maybe ${link}` : link, lifespan(p), placeName(tree, birthLike(p)?.placeId)];
     return (
       <li>
         <button type="button" className="person-row" onClick={() => openPerson(p.id)}>
           <Avatar id={p.id} size={40} />
-          <span><b>{displayName(p)}{slot.unsure ? '?' : ''}</b><small>{more.filter(Boolean).join(' · ')}</small></span>
+          <span><b>{displayName(p)}</b><small>{more.filter(Boolean).join(' · ')}</small></span>
         </button>
       </li>
     );

@@ -385,7 +385,7 @@ function Legend({ fan, onPick, hidden }: { fan: Fan; onPick: (n: number) => void
           <li key={n}>
             <button type="button" onClick={() => onPick(n)} title={`Zoom to ${name}'s line`}>
               <i className="dot" style={{ background: lineFill(slot?.id ? lineOf.get(slot.id) : (n as 0)) }} />
-              <span><b>{name}{slot?.unsure ? '?' : ''}</b><small>{plural(counts[n], 'ancestor')}</small></span>
+              <span><b>{name}</b><small>{plural(counts[n], 'ancestor')}{slot?.unsure ? ', not confirmed' : ''}</small></span>
             </button>
           </li>
         );

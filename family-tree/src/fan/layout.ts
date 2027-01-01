@@ -11,7 +11,10 @@ export interface Slot {
   /** Whose parent sits here. */
   child?: ID;
   as?: 'father' | 'mother';
+  /** Nobody has confirmed that they're the child's parent. */
   unsure?: boolean;
+  /** That link, or one between here and the middle, isn't confirmed. */
+  doubt?: boolean;
   /** Missing for ancestors outside the tree's four grandparent lines. */
   line?: Line;
 }
@@ -43,7 +46,10 @@ export function buildFan(tree: Tree, center: ID, gens: number, pair = false): Fa
         const i = s.i * 2 + (as === 'mother' ? 1 : 0);
         // An empty place takes the colour it would have once filled.
         const line = ref ? lineOf.get(ref.id) : childLine(s.line, as);
-        row.set(i, { g, i, child: s.id, as, line, ...(ref && { id: ref.id }), ...(ref?.unsure && { unsure: true }) });
+        row.set(i, {
+          g, i, child: s.id, as, line, ...(ref && { id: ref.id }), ...(ref?.unsure && { unsure: true }),
+          ...(ref && (ref.unsure || s.doubt) && { doubt: true }),
+        });
       }
     }
     rows.push(row);

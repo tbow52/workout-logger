@@ -106,7 +106,7 @@ function ringStyle(ctx: CanvasRenderingContext2D, tree: Tree, fan: Fan, g: numbe
     const all: number[][] = WORTH.map(() => []);
     for (const s of fan.rows[g].values()) {
       if (!s.id) continue;
-      const names = nameOptions(tree.people[s.id], '');
+      const names = nameOptions(tree.people[s.id]);
       if (names.length === WORTH.length) names.forEach((lines, n) => all[n].push(longestOf(ctx, lines, room.width)));
     }
     longest = all.map((list) => (list.length ? list.sort((a, b) => a - b)[Math.ceil((list.length - 1) * 0.75)] : 6));
@@ -115,12 +115,12 @@ function ringStyle(ctx: CanvasRenderingContext2D, tree: Tree, fan: Fan, g: numbe
   return best(longest.map((l, rank) => ({ lines: rank % 2 && rank < 4 ? 2 : 1, longest: l })), room.tall, room.wide, max);
 }
 
-const nameOptions = (p: Person, mark: string): string[][] => {
+const nameOptions = (p: Person): string[][] => {
   const n = p.names[0] ?? {};
   const given = (n.given ?? '').trim(), surname = [n.surname, n.suffix].filter(Boolean).join(' ').trim();
   const first = given.split(/\s+/)[0] || surname || '?';
-  if (!given || !surname) return [[(given || surname || 'Name not known') + mark]];
-  return [[`${given} ${surname}${mark}`], [given, surname + mark], [`${first} ${surname}${mark}`], [first, surname + mark], [first + mark]];
+  if (!given || !surname) return [[given || surname || 'Name not known']];
+  return [[`${given} ${surname}`], [given, surname], [`${first} ${surname}`], [first, surname], [first]];
 };
 
 const extrasOf = (tree: Tree, p: Person): string[] => {
@@ -175,7 +175,9 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     const tints = palette(s.line);
     let step = Math.min(tints.length - 1, Math.max(0, s.g - fan.firstTint));
     if (scene.shade === 'proof') step = hasDocument(tree, s.id) ? 0 : 3;
-    if (s.unsure) return { fill: step ? mix(tints[step], ink.bg, 0.5) : tints[3], light: dark };
+    // Everyone beyond a doubtful link is as doubtful as the link, unless colour is showing who has a document.
+    const faded = scene.shade === 'proof' ? s.unsure : s.doubt;
+    if (faded) return { fill: step ? mix(tints[step], ink.bg, 0.5) : tints[3], light: dark };
     return { fill: tints[step], light: dark || step === 0 };
   };
 
@@ -409,12 +411,11 @@ function personLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sc
   }
 
   // The ring's own wording, unless this name is too long for it and a shorter one keeps the size.
-  const mark = box.s.unsure ? '?' : '';
-  const names = nameOptions(p, mark);
+  const names = nameOptions(p);
   const options = names.slice(Math.min(style.rank, names.length - 1));
   // Double names such as François-Xavier can break at the hyphen.
   const double = /^(.+-)([^-]+)$/.exec(firstName(p));
-  if (double) options.push([double[1], double[2] + mark]);
+  if (double) options.push([double[1], double[2]]);
   const tall = room.tall - taken;
   let pick: { lines: string[]; size: number } | undefined;
   for (const lines of options) {
@@ -452,7 +453,7 @@ function centreLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sc
   if (r < 14) return;
   const image = r > 62 ? scene.portrait(p.id) : undefined;
   if (image) picture(ctx, text, { image, size: r * 0.72 }, 0, -r * 0.42);
-  levelRows(ctx, text, scene, p, '', colour, { x: 0, y: image ? r * 0.42 : 0, tall: r * (image ? 0.86 : 1.3), wide: r * 1.62 }, r > 90 ? 1.1 : 1);
+  levelRows(ctx, text, scene, p, colour, { x: 0, y: image ? r * 0.42 : 0, tall: r * (image ? 0.86 : 1.3), wide: r * 1.62 }, r > 90 ? 1.1 : 1);
 }
 
 /** One of a couple in the middle: level type in the roomiest part of their share of the circle. */
@@ -466,25 +467,25 @@ function halfLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scen
   const roomy = r * tall > 104 && couple.every((p) => scene.portrait(p.id));
   const size = roomy ? r * tall * 0.46 : 0;
   if (roomy) picture(ctx, text, { image: scene.portrait(s.id!)!, size }, x, r * (y - tall / 2) + size / 2);
-  levelRows(ctx, text, scene, tree.people[s.id!], s.unsure ? '?' : '', colour, { x, y: r * y + size / 2, tall: r * tall - size, wide: r * wide }, 1, couple, r < 70 ? 'condensed' : 'normal');
+  levelRows(ctx, text, scene, tree.people[s.id!], colour, { x, y: r * y + size / 2, tall: r * tall - size, wide: r * wide }, 1, couple, r < 70 ? 'condensed' : 'normal');
 }
 
 /** Level, centred rows for a name and its dates. Everyone in `alike` gets the same wording and size. */
 function levelRows(
-  ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, p: Person, mark: string, colour: string,
+  ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, p: Person, colour: string,
   at: { x: number; y: number; tall: number; wide: number }, boost: number, alike: Person[] = [p], width: Width = 'normal',
 ) {
   const grow = Math.min(1.45, Math.max(1, scene.view.k ** 0.25));
-  const wordings = (who: Person, m: string) => {
+  const wordings = (who: Person) => {
     const n = who.names[0] ?? {};
     const given = (n.given ?? '').trim(), surname = (n.surname ?? '').trim();
-    const options = [...nameOptions(who, m)];
+    const options = [...nameOptions(who)];
     // Three short lines suit a circle better than one long one.
-    if (given.includes(' ') && surname) options[0] = [...given.split(/\s+/), surname + m];
+    if (given.includes(' ') && surname) options[0] = [...given.split(/\s+/), surname];
     return options;
   };
-  const options = wordings(p, mark);
-  const all = alike.map((who) => wordings(who, mark));
+  const options = wordings(p);
+  const all = alike.map(wordings);
   const shared = options.map((_, rank) => all.map((o) => o[Math.min(rank, o.length - 1)]));
   const pick = best(shared.map((names) => ({ lines: Math.max(...names.map((l) => l.length)), longest: Math.max(...names.map((l) => longestOf(ctx, l, width))) })), at.tall, at.wide, NAME_SIZE[0] * grow * boost);
   if (!pick) return;

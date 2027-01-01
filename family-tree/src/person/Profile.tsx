@@ -68,7 +68,7 @@ export function Profile({ id }: { id: ID }) {
         <div>
           <h1>{displayName(p)}</h1>
           {maiden && <p>born {fullName({ given: maiden.given === p.names[0].given ? undefined : maiden.given, surname: maiden.surname })}{maiden.unsure && <Unsure />}</p>}
-          {others.length > 0 && <p className="quiet">also {others.map((n) => fullName(n) + (n.unsure ? '?' : '')).join(', ')}</p>}
+          {others.length > 0 && <p className="quiet">also {others.map((n) => (n.unsure ? 'maybe ' : '') + fullName(n)).join(', ')}</p>}
           <p className="quiet"><Dots of={[relationLabel(tree, id), lifespan(p) || (livingState(p) === 'yes' ? 'living' : '')]} /></p>
         </div>
         <MiniFan id={id} />

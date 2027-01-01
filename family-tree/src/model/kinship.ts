@@ -510,10 +510,10 @@ export const PROOF_LABEL: Record<Proof, string> = {
 export const isUnsureLink = (tree: Tree, childId: ID, parentId: ID): boolean =>
   parentRefs(tree, childId).some((r) => r.id === parentId && r.unsure);
 
-/** "born Lind?" for someone the family knows by another surname. */
+/** "born Lind", or "maybe born Lind", for someone the family knows by another surname. */
 export function bornAs(p: Person): string {
   const b = birthName(p);
-  return b ? `born ${b.surname}${b.unsure ? '?' : ''}` : '';
+  return b ? `${b.unsure ? 'maybe ' : ''}born ${b.surname}` : '';
 }
 
 export function placeName(tree: Tree, id: ID | undefined): string {

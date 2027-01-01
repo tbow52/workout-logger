@@ -11,7 +11,7 @@ import { displayName, firstName } from '../model/names';
 import { nowIso, type ID, type Question, type Tree } from '../model/types';
 import { composeLine, factsPrint, list } from '../narrative/compose';
 import { placeFor, setFact } from '../store/actions';
-import { QuestionList, useWriting } from '../person/Profile';
+import { QuestionList, Unsure, useWriting } from '../person/Profile';
 import { save } from '../person/forms';
 import { store, useTree } from '../store/store';
 import { lineFill, STRONG } from '../theme';
@@ -239,7 +239,7 @@ function LineStory({ id, unsure, side }: { id: ID; unsure: boolean; side: string
   const shown = open || sofar !== undefined ? text : text.slice(0, 1);
   return (
     <div>
-      <button type="button" className="link" onClick={() => { closeSheet(); openPerson(id); }}><b>{displayName(p)}{unsure ? '?' : ''}</b></button>
+      <button type="button" className="link" onClick={() => { closeSheet(); openPerson(id); }}><b>{displayName(p)}</b></button>{unsure && <Unsure />}
       <small className="quiet">{side}</small>
       {shown.map((x, i) => <p key={i} className={!open && kept && sofar === undefined ? 'clip' : ''}>{x}</p>)}
       {sofar === '' && <p className="quiet">Thinking…</p>}
