@@ -1,5 +1,6 @@
 import { BrowserBackend, MemoryBackend } from '../store/browserBackend';
 import { PageBackend, type PageAssets, type PageDb } from '../store/pageBackend';
+import { ViewBackend } from '../store/viewBackend';
 import { showStore, Store, store } from '../store/store';
 import { dropToast, toast } from './ui';
 import { inPage, service, type PageUser } from './host';
@@ -9,6 +10,11 @@ let home: Store | undefined;
 
 /** Connects to wherever the tree is kept. False when there's nowhere to keep one. */
 export async function openHome(): Promise<boolean> {
+  if (__VIEW__) {
+    home = new Store(new ViewBackend());
+    showStore(home);
+    return true;
+  }
   if (inPage()) {
     const db = await service<PageDb>('db');
     if (!db) return false;

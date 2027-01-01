@@ -10,7 +10,7 @@ This folder holds the app only. No family's data belongs in this repository, whi
 
 ## Two ways to run it
 
-One code base makes two builds. Everything works the same in both except where things are kept and
+One code base makes two builds to work in, and a third that only shows a tree. Everything works the same in both except where things are kept and
 how Claude is reached.
 
 | | Private Claude artifact | Your own copy |
@@ -38,6 +38,13 @@ npm run preview    # serves dist/ on this computer
 ```
 
 Open it through a web server, since browsers block parts of it when `index.html` is opened as a file.
+
+### A site that only shows a tree
+
+`npm run build:view` makes `dist-view/`. It reads `tree/tree.json` next to it, `{ "tree": {...},
+"files": { "<key>": "<name in tree/files/>" } }`, and has no way to change anything. It doesn't check
+who is looking, so put it behind a login before adding a tree, and keep the tree out of this
+repository. `_headers` asks search engines to stay away, on hosts that read that file.
 
 **Don't host it under the same address as the workout logger in this repository.** That app's service
 worker (`../sw.js`) answers every page under its address with its own `index.html`, and saves the last
@@ -149,6 +156,7 @@ export > Choose a backup, where it replaces the tree that is there.
 npm test                                        # the logic
 npm run build:page && npm run test:browser      # the artifact version, in a real browser
 npm run build && npm run test:site              # your own copy, in a real browser
+npm run build:view && npm run test:view         # the one that only shows a tree
 ```
 
 The browser checks need Playwright and Chromium:

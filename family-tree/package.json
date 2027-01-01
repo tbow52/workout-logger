@@ -9,11 +9,13 @@
     "dev": "npm run assets && vite",
     "build": "npm run assets && tsc --noEmit && vite build",
     "build:page": "npm run assets && tsc --noEmit && vite build --mode page",
+    "build:view": "npm run assets && tsc --noEmit && vite build --mode view",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node tests/browser/run.mjs",
     "test:site": "node tests/browser/site.mjs",
+    "test:view": "node tests/browser/view.mjs",
     "places": "node scripts/build-places.mjs",
     "shapes": "node scripts/build-shapes.mjs"
   },

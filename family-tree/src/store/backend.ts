@@ -17,8 +17,8 @@ export interface Listener {
 
 /** Where the tree and its scans are kept. */
 export interface Backend {
-  /** `page`: the private page's own database. `browser`: this browser only. `memory`: nothing is kept. */
-  kind: 'page' | 'browser' | 'memory';
+  /** `page`: the private page's own database. `browser`: this browser only. `memory`: nothing is kept. `view`: a fixed copy next to the site. */
+  kind: 'page' | 'browser' | 'memory' | 'view';
   canEdit: boolean;
   /** Still finding out whether this person may edit. */
   asking?: boolean;

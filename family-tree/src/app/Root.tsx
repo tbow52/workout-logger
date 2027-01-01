@@ -55,7 +55,7 @@ function Opened() {
     return (
       <Notice title="Your tree couldn't be loaded" say="Nothing has been lost. This is usually the connection.">
         <Button kind="solid" onClick={() => location.reload()}>Try again</Button>
-        <Sample />
+        {!__VIEW__ && <Sample />}
       </Notice>
     );
   }

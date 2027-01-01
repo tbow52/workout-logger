@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-page/
+dist-view/
 public/pdf/
 test-results/
 playwright-report/

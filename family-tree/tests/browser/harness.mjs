@@ -13,7 +13,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 export async function start(folder) {
   const dist = resolve(import.meta.dirname, '../..', folder);
   if (!existsSync(join(dist, 'index.html'))) {
-    console.error(`Build it first: npm run ${folder === 'dist' ? 'build' : 'build:page'}`);
+    console.error(`Build it first: npm run ${{ dist: 'build', 'dist-view': 'build:view' }[folder] ?? 'build:page'}`);
     process.exit(1);
   }
   const server = createServer((req, res) => {
@@ -87,7 +87,7 @@ export async function run(checks, { stop }) {
         console.log(`ok    ${name} (${((Date.now() - since) / 1000).toFixed(1)} s)`);
       } catch (e) {
         failed++;
-        const where = String(e.stack).match(/(?:run|site)\.mjs:(\d+)/)?.[1];
+        const where = String(e.stack).match(/(?:run|site|view)\.mjs:(\d+)/)?.[1];
         console.log(`FAIL  ${name}, line ${where}\n      ${String(e.message).split('\n').slice(0, 14).join('\n      ')}`);
         const page = pages.at(-1);
         if (shots && page) await page.screenshot({ path: join(shots, `FAIL-${name.replace(/\W+/g, '-')}.png`) }).catch(() => undefined);
