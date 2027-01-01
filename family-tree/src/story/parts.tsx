@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { drawFan, forgetWidths } from '../fan/draw';
 import { buildFan, fitFan, heightFor, knownDepth, MAX_GENERATIONS } from '../fan/layout';
 import { startPair } from '../model/kinship';
-import { firstName } from '../model/names';
+import { displayName } from '../model/names';
 import type { ID, Saga, SagaBeat, SagaPart } from '../model/types';
 import { useTree } from '../store/store';
 import { calm } from '../theme';
@@ -42,7 +42,7 @@ function Out({ doc, person }: { doc?: ID | undefined; person?: ID | undefined })
   return (
     <>
       {d && <button type="button" className="link" onClick={() => stepOut({ view: 'documents', doc: d.id, person: undefined })}>See the record</button>}
-      {p && <button type="button" className="link" onClick={() => stepOut({ view: 'tree', person: p.id, peek: undefined })}>See {firstName(p)}</button>}
+      {p && <button type="button" className="link" onClick={() => stepOut({ view: 'tree', person: p.id, peek: undefined })}>See {displayName(p)}</button>}
     </>
   );
 }
@@ -115,14 +115,17 @@ export function ScanOnDesk({ scan, size, seconds, still }: { scan: Crop; size: S
   );
 }
 
-/** The same part of the page, standing still in the text. */
+/**
+ * The same part of the page, standing still in the text. It can't be loaded lazily: the picture starts
+ * outside its frame, and Safari would wait forever for it to come into view.
+ */
 export function ScanFigure({ scan }: { scan: Crop }) {
   const { d, url, real, box: [x, y, w, h], onLoad } = useScan(scan);
   if (!d || !url) return null;
   return (
     <figure className="read-scan">
       <div style={{ aspectRatio: real ? `${real.w * w} / ${real.h * h}` : '3 / 1' }}>
-        <img src={url} alt={d.title} loading="lazy" onLoad={onLoad} style={{ width: `${100 / w}%`, left: `${(-100 * x) / w}%`, top: `${(-100 * y) / h}%` }} />
+        <img src={url} alt={d.title} decoding="async" onLoad={onLoad} style={{ width: `${100 / w}%`, left: `${(-100 * x) / w}%`, top: `${(-100 * y) / h}%` }} />
       </div>
       <figcaption>{d.title}. <button type="button" className="link" onClick={() => stepOut({ view: 'documents', doc: d.id, person: undefined })}>See the whole page</button></figcaption>
     </figure>

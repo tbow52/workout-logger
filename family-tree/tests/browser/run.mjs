@@ -325,7 +325,7 @@ const checks = {
     await a.button("What's true here?").click();
     await a.dialog.getByText('The coats.').waitFor();
     assert.equal(await a.dialog.getByRole('link', { name: 'example.org' }).getAttribute('href'), 'https://example.org/ships');
-    await a.button('See Ingrid', a.dialog).click();
+    await a.button('See Ingrid Quist', a.dialog).click();
     await a.page.getByRole('heading', { name: 'Ingrid Quist' }).waitFor();
     await a.button('Back to the story').click();
     await until(async () => (await story.locator('.sr').textContent()) === 'Ingrid packed two coats.', 'the same place');
