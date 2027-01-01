@@ -1,8 +1,8 @@
 import { bornAs, birthLike, indexOf, lifespan, placeName, shortPlace, type Line } from '../model/kinship';
-import { firstName } from '../model/names';
+import { displayName, firstName } from '../model/names';
 import type { ID, Person, Tree } from '../model/types';
 import { INK, mix, NEUTRAL, TINTS } from '../theme';
-import { anglesOf, pathDown, SPAN, type Fan, type Geometry, type Slot } from './layout';
+import { anglesOf, pathDown, sidesOf, SPAN, type Again, type Fan, type Geometry, type Slot } from './layout';
 
 export interface View {
   k: number;
@@ -189,11 +189,26 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const empties: typeof dashed = [];
   const beyond = mix(ink.soft, ink.bg, 0.55);
 
+  const repeats: typeof dashed = [];
+
   for (let g = 1; g <= fan.gens; g++) {
     const [r0, r1] = ringOf(g);
     const across = (SPAN / 2 ** g) * ((r0 + r1) / 2);
     for (const s of fan.rows[g].values()) {
-      const [a0, a1] = anglesOf(g, s.i);
+      const [a0, a1] = sidesOf(s);
+      if (s.again) {
+        const end = ringOf(s.again.to)[1];
+        for (let o = s.again.to + 1; o <= fan.gens; o++) {
+          const [p, q] = ringOf(o);
+          if (seen(p, q, a0, a1)) wedge(into(beyond), p, q, a0, a1);
+        }
+        if (!seen(r0, end, a0, a1)) continue;
+        // Grey, as it belongs to no line of its own and a faded colour would mean doubt.
+        wedge(into(ink.line), r0, end, a0, a1);
+        repeats.push({ s, r0, r1: end, a0, a1 });
+        if (s.unsure && (a1 - a0) * r0 > 18) dashed.push({ s, r0, r1: end, a0, a1 });
+        continue;
+      }
       if (!s.id) {
         // Nothing is known from here outward, so the rest of the slice stays pale.
         for (let o = g; o <= fan.gens; o++) {
@@ -232,6 +247,7 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   const text = new TextPainter(ctx, dpr, ox, oy);
   for (const e of empties) emptyLabel(ctx, text, scene, e, ink.quiet);
+  for (const b of repeats) repeatLabel(ctx, text, scene, b, ink.ink);
 
   // The person in the middle. A couple is drawn with the rings, as the innermost one.
   const middle = tree.people[fan.center];
@@ -254,11 +270,12 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   // Outlines last, so they sit on top of neighbours.
   reset();
   const outline = (at: { g: number; i: number }, width: number) => {
-    const [r0, r1] = ringOf(at.g);
+    const s = fan.rows[at.g].get(at.i);
+    const r0 = ringOf(at.g)[0], r1 = ringOf(s?.again?.to ?? at.g)[1];
     ctx.beginPath();
     if (!at.g) ctx.arc(0, 0, r1 + 1, 0, TAU);
     else {
-      const [a0, a1] = anglesOf(at.g, at.i);
+      const [a0, a1] = s ? sidesOf(s) : anglesOf(at.g, at.i);
       wedge(ctx, r0, r1, a0, a1, -1);
     }
     ctx.strokeStyle = ink.ink;
@@ -270,7 +287,10 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   }
   const at = scene.hover ?? scene.focus;
   if (at && fan.rows[at.g]?.has(at.i)) {
-    pathDown(at.g, at.i).forEach((p, n) => p.g > 0 && outline(p, n ? 1.25 : 2.5));
+    const wide = fan.rows[at.g].get(at.i)!.again?.ids.length ?? 1;
+    const below = new Map(Array.from({ length: wide }, (_, n) => pathDown(at.g, at.i + n).slice(1)).flat().map((p) => [`${p.g} ${p.i}`, p]));
+    for (const p of below.values()) if (p.g > 0) outline(p, 1.25);
+    outline(at, 2.5);
     if (scene.focus && !scene.hover) outline(scene.focus, 3.5);
   }
 }
@@ -447,6 +467,22 @@ function emptyLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sce
   text.at(rm * Math.cos(am), rm * Math.sin(am), 0);
   ctx.fillRect(-s / 2, -0.75, s, 1.5);
   ctx.fillRect(-0.75, -s / 2, 1.5, s);
+}
+
+/** What the block for people who are drawn elsewhere says. */
+export const repeatText = (tree: Tree, side: ID): string => `Same family as ${firstName(tree.people[side])}'s side`;
+
+export const namesOf = (tree: Tree, { ids }: Again): string => new Intl.ListFormat('en-US').format(ids.map((id) => displayName(tree.people[id])));
+
+function repeatLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, box: Box, colour: string) {
+  const room = roomIn(box);
+  const whole = repeatText(scene.tree, box.s.again!.side);
+  const cut = 'Same family as'.length;
+  const options = [[whole], [whole.slice(0, cut), whole.slice(cut + 1)]];
+  const pick = best(options.map((lines) => ({ lines: lines.length, longest: longestOf(ctx, lines, room.width) })), room.tall, room.wide, 15);
+  if (!pick) return;
+  ctx.fillStyle = colour;
+  writeRows(text, box, room, options[pick.rank].map((row) => ({ text: row, size: pick.size, weight: 600 })));
 }
 
 function centreLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, p: Person, r: number, colour: string) {

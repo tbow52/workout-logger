@@ -5,6 +5,7 @@ import { displayName } from '../model/names';
 import type { ID } from '../model/types';
 import { useTree } from '../store/store';
 import { Avatar, canEdit, openPerson, plural } from '../ui/kit';
+import { namesOf, repeatText } from './draw';
 import { buildFan, type Slot } from './layout';
 
 export const generationName = (g: number, many = true): string => {
@@ -28,11 +29,13 @@ export function AncestorList({ center, gens, pair }: { center: ID; gens: number;
       {fan.rows.map((row, g) => {
         const slots = [...row.values()].sort((a, b) => a.i - b.i);
         const known = slots.filter((s) => s.id);
-        const open = slots.filter((s) => !s.id);
+        const again = slots.filter((s) => s.again);
+        const open = slots.filter((s) => !s.id && !s.again);
+        const twice = fan.filled[g] - known.length;
         if (!slots.length) return null;
         return (
           <section key={g}>
-            <h2>{pair && g === 1 ? startName(tree) : generationName(g - (pair ? 1 : 0))}{g > (pair ? 1 : 0) && <span className="quiet"> {known.length.toLocaleString('en-US')} of {(2 ** g).toLocaleString('en-US')} known</span>}</h2>
+            <h2>{pair && g === 1 ? startName(tree) : generationName(g - (pair ? 1 : 0))}{g > (pair ? 1 : 0) && <span className="quiet"> {fan.filled[g].toLocaleString('en-US')} of {(2 ** g).toLocaleString('en-US')} known{twice > 0 && `, ${twice.toLocaleString('en-US')} already listed`}</span>}</h2>
             <ul className="person-grid">
               {known.map((s) => <Known key={s.i} slot={s} />)}
               {canEdit() && open.slice(0, 40).map((s) => (
@@ -44,6 +47,7 @@ export function AncestorList({ center, gens, pair }: { center: ID; gens: number;
                 </li>
               ))}
             </ul>
+            {again.map((s) => <p key={s.i} className="quiet">{repeatText(tree, s.again!.side)}: {namesOf(tree, s.again!)}.</p>)}
             {open.length > 40 && <p className="quiet">{plural(open.length - 40, 'more parent')} not known in this generation.</p>}
           </section>
         );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ancestorDepths, briefPlace, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf, startDepths, startPair } from '../../src/model/kinship';
-import { anglesOf, buildFan, findSlot, fitFan, heightFor, MAX_GENERATIONS, pathDown, placeAt } from '../../src/fan/layout';
+import { anglesOf, buildFan, findSlot, fitFan, heightFor, MAX_GENERATIONS, pathDown, placeAt, sidesOf, slotAt } from '../../src/fan/layout';
+import { emptyTree } from '../../src/model/types';
 import { firstName, fold, givenNamesMatch, parseName } from '../../src/model/names';
 import { parseDate } from '../../src/model/dates';
 import { family, person, threeGenerations } from './helpers';
@@ -217,6 +218,60 @@ describe('a tree that starts from a couple', () => {
     expect(at(shaky, 'ggg').doubt).toBe(true);
     expect(at(shaky, 'ggg').unsure).toBeUndefined();
     for (const id of ['dad', 'mom', 'ff', 'mm']) expect(at(shaky, id).doubt).toBeUndefined();
+  });
+
+  describe('when relatives married', () => {
+    // Two brothers married two sisters, and a grandchild of each couple is a parent here.
+    const cousins = () => {
+      const t = emptyTree('Test');
+      for (const [id, sex] of Object.entries({ me: 'U', dad: 'M', mom: 'F', ann: 'F', bea: 'F', jon: 'M', kit: 'F', leo: 'M', lou: 'F', gus: 'M', ida: 'F', hal: 'M', eve: 'F', old: 'M' } as const)) person(t, id, `${id}/Hale`, sex);
+      family(t, 'f1', ['dad', 'mom'], ['me']);
+      family(t, 'f2', ['jon', 'ann'], ['dad']);
+      family(t, 'f3', ['leo', 'bea'], ['mom']);
+      family(t, 'f4', ['gus', 'ida'], ['jon', 'leo']);
+      family(t, 'f5', ['hal', 'eve'], ['ann', 'bea']);
+      family(t, 'f6', ['old'], ['eve']);
+      t.meta.tree.rootId = 'me';
+      return t;
+    };
+
+    it('draws their shared family once and puts one block in the other place', () => {
+      const fan = buildFan(cousins(), 'me', 6);
+      const shown = fan.rows.flatMap((row) => [...row.values()].flatMap((s) => s.id ?? []));
+      expect(new Set(shown).size).toBe(shown.length);
+      expect(findSlot(fan, 'gus')).toMatchObject({ g: 3, i: 0 });
+      const block = fan.rows[3].get(4)!;
+      expect(block.again).toEqual({ ids: ['gus', 'ida', 'hal', 'eve'], to: 4, at: { g: 3, i: 0 }, side: 'dad' });
+      expect(block.id).toBeUndefined();
+      expect([...fan.rows[3].keys()]).toEqual([0, 1, 2, 3, 4]);
+      expect([...fan.rows[4].keys()].every((i) => i < 8)).toBe(true);
+      expect(fan.filled.slice(0, 5)).toEqual([1, 2, 4, 8, 2]);
+      expect(sidesOf(block)).toEqual([anglesOf(3, 4)[0], anglesOf(3, 7)[1]]);
+    });
+
+    it('finds the block anywhere it covers, and nothing past it', () => {
+      const fan = buildFan(cousins(), 'me', 6);
+      const block = fan.rows[3].get(4);
+      for (const at of [{ g: 3, i: 4 }, { g: 3, i: 7 }, { g: 4, i: 15 }]) expect(slotAt(fan, at)).toBe(block);
+      expect(slotAt(fan, { g: 5, i: 20 })).toBeUndefined();
+      expect(slotAt(fan, { g: 4, i: 2 })?.as).toBe('father');
+    });
+
+    it('keeps apart what is not drawn side by side, and names whose family it is', () => {
+      const t = cousins();
+      t.families.f5.children = [{ id: 'ann' }];
+      const fan = buildFan(t, 'me', 6);
+      expect(fan.rows[3].get(4)!.again).toMatchObject({ ids: ['gus', 'ida'], to: 3, side: 'jon' });
+      expect(fan.rows[3].get(6)).toMatchObject({ as: 'father', child: 'bea' });
+    });
+
+    it('keeps the place that rests on no doubtful link', () => {
+      const t = cousins();
+      t.families.f2.children = [{ id: 'dad', unsure: ['jon', 'ann'] }];
+      const fan = buildFan(t, 'me', 6);
+      expect(findSlot(fan, 'gus')).toMatchObject({ g: 3, i: 4 });
+      expect(fan.rows[3].get(0)!.again).toMatchObject({ at: { g: 3, i: 4 }, side: 'mom' });
+    });
   });
 
   it('finds people along the flat edge and nobody below it', () => {

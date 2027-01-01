@@ -17,6 +17,20 @@ export interface Slot {
   doubt?: boolean;
   /** Missing for ancestors outside the tree's four grandparent lines. */
   line?: Line;
+  /** Set, in place of `id`, where people already on the chart come up again. */
+  again?: Again;
+}
+
+/** A block standing in for people who are on the chart already, because two relatives married. */
+export interface Again {
+  /** Who would be here, in order, each in a place of their own from `i` on. */
+  ids: ID[];
+  /** The last generation the block covers, which is as far as anything is known. */
+  to: number;
+  /** Where the first of them is drawn. The rest follow in the same order. */
+  at: { g: number; i: number };
+  /** The nearest person on the chart whose ancestors they all are. */
+  side: ID;
 }
 
 export interface Fan {
@@ -27,6 +41,8 @@ export interface Fan {
   /** Generation 1's own lines start at full strength when the chart is centred on a parent. */
   firstTint: number;
   rows: Map<number, Slot>[];
+  /** Places in each generation that someone known fills, counting people once for every place. */
+  filled: number[];
 }
 
 /**
@@ -54,9 +70,77 @@ export function buildFan(tree: Tree, center: ID, gens: number, pair = false): Fa
     }
     rows.push(row);
   }
+  const filled = rows.map((row) => [...row.values()].filter((s) => s.id).length);
+  drawOnce(rows);
   if (pair) rows[0].clear();
-  return { center, pair, gens, rows, firstTint: center === tree.meta.tree.rootId ? 2 : 1 };
+  return { center, pair, gens, rows, filled, firstTint: center === tree.meta.tree.rootId ? 2 : 1 };
 }
+
+/**
+ * When relatives marry, their shared ancestors come up once for each of them. The chart shows such a
+ * family the first time only, and puts one block where it would be again.
+ */
+function drawOnce(rows: Map<number, Slot>[]): void {
+  const first = new Map<ID, Slot>();
+  for (const row of rows) {
+    const repeats: Slot[] = [];
+    // Of two places in one generation, the one that rests on no doubtful link is the one to keep.
+    for (const s of [...row.values()].sort((a, b) => Number(!!a.doubt) - Number(!!b.doubt) || a.i - b.i)) {
+      if (!s.id) continue;
+      if (first.has(s.id)) repeats.push(s);
+      else first.set(s.id, s);
+    }
+    let block: Slot & { again: Again } | undefined;
+    for (const s of repeats.sort((a, b) => a.i - b.i)) {
+      const at = first.get(s.id!)!;
+      const to = clearBeyond(rows, s);
+      const n = block?.again.ids.length ?? 0;
+      row.delete(s.i);
+      if (block && s.i === block.i + n && at.g === block.again.at.g && at.i === block.again.at.i + n) {
+        block.again.ids.push(s.id!);
+        block.again.to = Math.max(block.again.to, to);
+        if (s.unsure) block.unsure = true;
+      } else {
+        const { id, ...place } = s;
+        block = { ...place, again: { ids: [id!], to, at: { g: at.g, i: at.i }, side: at.child ?? id! } };
+        row.set(s.i, block);
+      }
+      const { again } = block;
+      let [up, a, b] = [again.at.g, again.at.i, again.at.i + again.ids.length - 1];
+      while (a !== b) [up, a, b] = [up - 1, a >> 1, b >> 1];
+      again.side = (again.ids.length > 1 && rows[up].get(a)?.id) || at.child || s.id!;
+    }
+  }
+}
+
+/** Empties every place beyond one, and says how far out someone known was. */
+function clearBeyond(rows: Map<number, Slot>[], { g, i }: Slot): number {
+  let to = g;
+  for (let o = g + 1; o < rows.length; o++) {
+    for (const s of [...rows[o].values()]) {
+      if (s.i >> (o - g) !== i) continue;
+      if (s.id) to = o;
+      rows[o].delete(s.i);
+    }
+  }
+  return to;
+}
+
+/** What is drawn at a place: the slot itself, or the block that covers it. */
+export function slotAt(fan: Fan, { g, i }: { g: number; i: number }): Slot | undefined {
+  const here = fan.rows[g]?.get(i);
+  if (here) return here;
+  for (let o = g; o > 0; o--) {
+    for (const s of fan.rows[o].values()) {
+      const n = (i >> (g - o)) - s.i;
+      if (s.again && g <= s.again.to && n >= 0 && n < s.again.ids.length) return s;
+    }
+  }
+  return undefined;
+}
+
+/** The two sides of whatever fills a slot. */
+export const sidesOf = (s: Slot): [number, number] => [anglesOf(s.g, s.i)[0], anglesOf(s.g, s.i + (s.again?.ids.length ?? 1) - 1)[1]];
 
 function childLine(line: Line | undefined, as: 'father' | 'mother'): Line | undefined {
   if (line === 'self') return as === 'father' ? 'f' : 'm';

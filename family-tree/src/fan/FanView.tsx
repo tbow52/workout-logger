@@ -12,9 +12,9 @@ import type { ID, Tree } from '../model/types';
 import { useStoreInstance, useTree } from '../store/store';
 import { calm, INK, lineFill, useDark } from '../theme';
 import { Button, canEdit, IconButton, openPerson, plural, portraitKey, Segmented } from '../ui/kit';
-import { drawFan, forgetWidths, type Scene } from './draw';
+import { drawFan, forgetWidths, namesOf, repeatText, type Scene } from './draw';
 import { AncestorList } from './AncestorList';
-import { anglesOf, boundsOf, buildFan, findSlot, fitFan, heightFor, knownDepth, MAX_GENERATIONS, placeAt, SPAN, type Fan } from './layout';
+import { anglesOf, boundsOf, buildFan, findSlot, fitFan, heightFor, knownDepth, MAX_GENERATIONS, placeAt, sidesOf, slotAt, SPAN, type Again, type Fan, type Slot } from './layout';
 
 type Place = { g: number; i: number };
 
@@ -231,7 +231,8 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
     const [x, y] = [e.clientX - r.left, e.clientY - r.top];
     const [px, py] = transform.current.invert([x, y]);
     const at = placeAt(geo, px - geo.cx, py - geo.cy);
-    return at && fan.rows[at.g].has(at.i) ? { ...at, x, y } : undefined;
+    const s = at && slotAt(fan, at);
+    return s && { g: s.g, i: s.i, x, y };
   };
 
   const choose = (at: Place | undefined) => {
@@ -240,7 +241,13 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
       if (route.person) go({ person: undefined });
       return;
     }
-    if (s.id) {
+    if (s.again) {
+      const { at: from, ids } = s.again;
+      setHover(undefined);
+      go({ person: ids[0], peek: true });
+      const there: Slot = { ...from, again: s.again };
+      flyTo(boundsOf(geo, geo.r[from.g - 1], geo.r[from.g], ...sidesOf(there)), 0.5);
+    } else if (s.id) {
       // A second tap opens the whole profile on a phone.
       if (phone && route.person !== s.id) go({ person: s.id, peek: true });
       else openPerson(s.id);
@@ -251,7 +258,10 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
     const at = focus ?? first;
     const row = [...fan.rows[at.g].keys()].sort((a, b) => a - b);
     let next: Place | undefined;
-    if (e.key === 'ArrowUp') next = [at.i * 2, at.i * 2 + 1].map((i) => ({ g: at.g + 1, i })).find((p) => fan.rows[p.g]?.has(p.i));
+    if (e.key === 'ArrowUp') {
+      const up = fan.rows[at.g].get(at.i)?.again ? undefined : [at.i * 2, at.i * 2 + 1].map((i) => slotAt(fan, { g: at.g + 1, i })).find(Boolean);
+      next = up && { g: up.g, i: up.i };
+    }
     else if (e.key === 'ArrowDown') next = at.g > first.g ? { g: at.g - 1, i: at.i >> 1 } : undefined;
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const n = row.indexOf(at.i) + (e.key === 'ArrowRight' ? 1 : -1);
@@ -307,8 +317,8 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
           onFocus={(e) => { if (e.target.matches(':focus-visible')) setFocus((f) => f ?? first); }}
           onBlur={() => setFocus(undefined)}
         />
-        <p className="sr" aria-live="polite">{spoken && describe(tree, spoken.id, spoken.as, spoken.child)}</p>
-        {tip && <Tip x={hover!.x} y={hover!.y} w={size.w} h={size.h}>{tip.id ? <PersonTip id={tip.id} unsure={tip.unsure} child={tip.child} /> : <AddTip as={tip.as!} child={tip.child!} />}</Tip>}
+        <p className="sr" aria-live="polite">{spoken && (spoken.again ? `${repeatText(tree, spoken.again.side)}: ${namesOf(tree, spoken.again)}` : describe(tree, spoken.id, spoken.as, spoken.child))}</p>
+        {tip && <Tip x={hover!.x} y={hover!.y} w={size.w} h={size.h}>{tip.again ? <AgainTip again={tip.again} /> : tip.id ? <PersonTip id={tip.id} unsure={tip.unsure} child={tip.child} /> : <AddTip as={tip.as!} child={tip.child!} />}</Tip>}
         {route.center && route.center !== startPerson(tree) && (
           <div className="fan-top">
             <Button kind="solid" icon={ArrowLeft} onClick={() => go({ center: undefined })}>Back to {startName(tree)}</Button>
@@ -357,6 +367,11 @@ export function PersonTip({ id, unsure, child }: { id: ID; unsure?: boolean; chi
 function AddTip({ as, child }: { as: 'father' | 'mother'; child: ID }) {
   const tree = useTree();
   return <><b>{displayName(tree.people[child])}'s {as}</b><span className="quiet">{canEdit() ? 'Not known yet. Click to add.' : 'Not known yet.'}</span></>;
+}
+
+function AgainTip({ again }: { again: Again }) {
+  const tree = useTree();
+  return <><b>{repeatText(tree, again.side)}</b><span>{namesOf(tree, again)}</span><span className="quiet">Two relatives married, so this family comes up twice. Click to see it where it's drawn.</span></>;
 }
 
 /** Names the four lines. Each one is also a shortcut to its quarter of the chart. */
