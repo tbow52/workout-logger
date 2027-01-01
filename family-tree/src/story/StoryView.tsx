@@ -327,17 +327,21 @@ function useVisible(): boolean {
   return on;
 }
 
-/** Asks the phone not to go dark while nobody is touching it. Where that isn't allowed, nothing happens. */
+/**
+ * Asks the phone not to go dark while nobody is touching it. A page inside another one may not be
+ * allowed to, so it asks no more once it's refused. The story waits while the screen is off.
+ */
+let refused = false;
 function useAwake(on: boolean): void {
   useEffect(() => {
-    if (!on) return;
+    if (!on || refused) return;
     let over = false, lock: { release(): Promise<void> } | undefined;
     void (async () => {
       try {
         lock = await navigator.wakeLock.request('screen');
         if (over) await lock.release();
       } catch {
-        // Older browsers, and pages that may not ask.
+        refused = true;
       }
     })();
     return () => {
