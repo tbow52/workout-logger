@@ -22,6 +22,22 @@ export const smallFamily = () => ({
   'questions/b1': rows([{ id: 'q1', text: "Is Harald Nora's father?", why: 'Nora\'s birth certificate would say.', people: ['harald', 'nora'], added: at, at }]),
 });
 
+/** The same family with a story to tell. */
+export const familyWithStory = () => ({
+  ...smallFamily(),
+  'sagas/b1': rows([{
+    id: 'over', title: 'Over the water', about: 'How the Quists met the Ellerys.', note: 'Some of it is made up.', added: at, at,
+    parts: [
+      {
+        id: 'boat', title: 'The boat', of: 'The Quists', line: 2, road: [{ lat: 55.7, lon: 13.2, name: 'Lund' }, { lat: 46.8, lon: -92.1, name: 'Duluth' }],
+        scenes: [{ art: 'harbor', when: '1951', where: 'Lund', beats: [{ text: 'Ingrid packed *two* coats.' }, { text: 'Harald packed none.' }] }],
+        records: [{ text: 'Ingrid said so herself.', person: 'ingrid' }], history: [{ text: 'Ships left from there.', url: 'https://example.org/ships' }], imagined: ['The coats.'],
+      },
+      { id: 'farm', title: 'The farm', of: 'The Ellerys', line: 0, scenes: [{ art: 'prairie', when: 'the 1980s', where: 'Iowa', beats: [{ text: 'Walt grew corn.' }, { text: 'These are all of them.', show: 'chart' }] }] },
+    ],
+  }]),
+});
+
 /** What the stand-in for Claude says about the scan the checks upload. */
 export const reading = {
   language: 'Swedish', script: 'modern print', title: 'Baptism of Nora Quist, 1951', kind: 'church', date: '14 OCT 1951', place: 'Lund, Skåne, Sweden',

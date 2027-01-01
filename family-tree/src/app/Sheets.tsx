@@ -187,7 +187,9 @@ function RestoreSheet() {
   const run = async () => {
     setWorking('Putting it back…');
     try {
-      const next = await restoreFiles(data, store().backend, (i, n) => setWorking(`Storing scan ${i + 1} of ${n}…`));
+      const back = await restoreFiles(data, store().backend, (i, n) => setWorking(`Storing scan ${i + 1} of ${n}…`));
+      // A backup from before there was a story has none to put back, and this one shouldn't be lost for it.
+      const next = Object.keys(back.sagas).length ? back : { ...back, sagas: tree.sagas };
       store().commit('restore a backup', next);
       done();
       location.hash = '#tree';

@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makePdf, makeTiff, reading, smallFamily } from './family.mjs';
+import { familyWithStory, makePdf, makeTiff, reading, smallFamily } from './family.mjs';
 import { profile, run, start, until } from './harness.mjs';
 
 const started = await start('dist-page');
@@ -37,7 +37,7 @@ async function open({ hash = '#tree', docs = smallFamily(), answers, services = 
     ...a,
     /** The tree as the database holds it. */
     tree: () => page.evaluate(() => {
-      const out = { people: {}, families: {}, docs: {}, texts: {}, stories: {}, questions: {}, places: {}, narratives: {} };
+      const out = { people: {}, families: {}, docs: {}, texts: {}, stories: {}, questions: {}, places: {}, narratives: {}, sagas: {} };
       for (const [path, snap] of window.__fake.store) {
         const table = path.split('/')[0];
         for (const [id, row] of Object.entries(snap.data().items ?? {})) if (row) (out[table] ??= {})[id] = row;
@@ -278,8 +278,89 @@ const checks = {
     for (const table of ['people', 'families', 'docs', 'questions']) assert.deepEqual(plain(after[table]), plain(before[table]), table);
     const stored = await b.page.evaluate((key) => window.__fake.files.get(key)?.size, listOf(after.docs)[0].files[0].key);
     assert.equal(stored, picture.length);
+    await b.ctx.close();
+    // A backup from before the family had a story doesn't take the story away.
+    const c = await open({ ...COMPUTER, docs: familyWithStory() });
+    await c.menu('Add', /GEDCOM file/);
+    await c.upload(() => c.dialog.getByText(/Choose/).first().click(), [{ name, mimeType: 'application/zip', buffer: Buffer.from(zip, 'base64') }]);
+    await c.button('Replace this tree', c.dialog).click();
+    const kept = await until(async () => { const x = await c.tree(); return Object.keys(x.docs).length && x; }, 'replacing');
+    assert.equal(kept.sagas.over.title, 'Over the water');
     // Looking for each scan before storing it again is a request that comes back empty.
-    return { ...b, errors: [...a.errors, ...b.errors].filter((e) => !/404/.test(e)) };
+    return { ...c, errors: [...a.errors, ...b.errors, ...c.errors].filter((e) => !/404/.test(e)) };
+  },
+
+  'phone: opens on the family story once, and on the tree after that': async () => {
+    const a = await open({ ...PHONE, docs: familyWithStory(), hash: '' }), story = a.page.locator('.saga'), tree = a.button(/Fill in what you know/);
+    await a.page.getByRole('heading', { name: 'Over the water' }).waitFor();
+    assert.equal(await a.page.locator('.app').count(), 0, 'the tree waits until the story makes way');
+    await a.button(/^Watch, 1 min/).click();
+    for (const words of ['The boat', 'Ingrid packed two coats.', 'Harald packed none.', 'The farm', 'Walt grew corn.']) {
+      await until(async () => (await story.locator('.sr').textContent()) === words, words);
+      await a.button('Next').click();
+    }
+    await story.locator('canvas.reveal').waitFor();
+    await a.button('Explore the tree').click();
+    await tree.click();
+    await a.page.keyboard.press('Escape');
+    await a.page.reload();
+    await tree.waitFor();
+    assert.equal(await story.count(), 0);
+    await a.menu('More', /The family story/);
+    await a.button(/^Watch, 1 min/).waitFor();
+    await a.button('Skip to the tree').click();
+    await tree.waitFor();
+    await until(async () => !(await story.count()), 'closing the story');
+    assert.equal((await a.log()).writes, 0);
+    return a;
+  },
+
+  'computer: leaves the story for a record and comes back to the same place': async () => {
+    const a = await open({ ...COMPUTER, docs: familyWithStory(), hash: '#people' }), story = a.page.locator('.saga');
+    await a.page.getByRole('link', { name: /Ingrid Quist/ }).waitFor();
+    assert.equal(await story.count(), 0, 'an address that asks for something else comes first');
+    await a.menu('More', /The family story/);
+    await a.button(/^Watch/).click();
+    await a.page.keyboard.press('ArrowRight');
+    await a.button("What's true here?").click();
+    await a.dialog.getByText('The coats.').waitFor();
+    assert.equal(await a.dialog.getByRole('link', { name: 'example.org' }).getAttribute('href'), 'https://example.org/ships');
+    await a.button('See Ingrid', a.dialog).click();
+    await a.page.getByRole('heading', { name: 'Ingrid Quist' }).waitFor();
+    await a.button('Back to the story').click();
+    await until(async () => (await story.locator('.sr').textContent()) === 'Ingrid packed two coats.', 'the same place');
+    await a.page.keyboard.press('Escape');
+    await until(async () => !(await story.count()), 'closing the story');
+    assert.equal(await a.page.evaluate(() => location.hash), '#people');
+    // Somebody who stopped halfway can go on from there.
+    await a.page.evaluate(() => { location.hash = '#story'; });
+    await a.button('Start over').waitFor();
+    await a.button('Carry on').click();
+    await until(async () => (await story.locator('.sr').textContent()) === 'Ingrid packed two coats.', 'going on');
+    return a;
+  },
+
+  'phone: reads the story as a page and goes on watching from there': async () => {
+    const a = await open({ ...PHONE, docs: familyWithStory(), hash: '#story' }), page = a.page.locator('.read');
+    await a.button(/^Read/).click();
+    await page.getByRole('heading', { name: 'The boat' }).waitFor();
+    await page.getByText('What\'s true in this chapter').first().click();
+    await page.getByText('Ingrid said so herself.').waitFor();
+    assert.deepEqual(await page.evaluate((el) => [el.scrollWidth - el.clientWidth, el.querySelectorAll('h2').length]), [0, 2]);
+    await a.button('Chapters').click();
+    await a.dialog.getByText('The farm').click();
+    await until(() => page.evaluate((el) => el.scrollTop > 300), 'going to the chapter');
+    await a.page.waitForTimeout(400);
+    await a.button('Watch').click();
+    await until(async () => /The farm|Walt grew corn/.test(await a.page.locator('.saga .sr').textContent()), 'watching from there');
+    await a.button('Read it instead').click();
+    await a.button('Chapters').click();
+    await a.page.keyboard.press('Escape');
+    await until(async () => !(await a.dialog.count()), 'closing the list');
+    await page.waitFor();
+    await a.page.keyboard.press('Escape');
+    await until(async () => !(await page.count()), 'closing the page');
+    return a;
   },
 
   'computer: the sample family leaves the real tree alone': async () => {
@@ -287,6 +368,7 @@ const checks = {
     await a.page.getByText('Ellery family tree').first().waitFor();
     await a.menu('More', /sample family/);
     await a.page.getByText(/made-up family/).waitFor();
+    assert.equal(await a.page.locator('.saga').count(), 0, 'its story waits to be asked for');
     for (const view of ['People', 'Documents', 'Timeline', 'Map', 'Tree']) {
       await a.tab(view);
       await a.page.waitForTimeout(250);
@@ -394,6 +476,21 @@ const checks = {
         await a.page.waitForTimeout(500);
         for (const p of await a.page.evaluate(measure, w < 720)) problems.push(`${hash}: ${p}`);
       }
+      const look = async (where) => {
+        await a.page.waitForTimeout(250);
+        for (const p of await a.page.evaluate(measure, w < 720)) problems.push(`${where}: ${p}`);
+      };
+      await a.menu('More', /The family story/);
+      await a.button(/^Watch/).waitFor();
+      await look('story cover');
+      await a.button(/^Watch/).click();
+      for (let i = 0; i < 9; i++) await a.page.keyboard.press('ArrowRight');
+      await look('story');
+      await a.button("What's true here?").click();
+      await look('what is true');
+      await a.page.keyboard.press('Escape');
+      await a.button('Read it instead').click();
+      await look('story to read');
       assert.deepEqual(problems, []);
       return a;
     },

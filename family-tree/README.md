@@ -2,7 +2,8 @@
 
 An interactive family tree: a fan chart for up to 12 generations, a profile for every person with
 facts, stories, sources and notes, scanned records with transcriptions and translations, a timeline,
-a map, and GEDCOM in and out. React and TypeScript, no server.
+a map, and GEDCOM in and out. It can open with the family's story, to watch or to read. React and
+TypeScript, no server.
 
 This folder holds the app only. No family's data belongs in this repository, which may be public:
 `.gitignore` leaves out `.ged` files, zip files and anything in `private/`.
@@ -76,9 +77,30 @@ request allows a fallback to another model if a safety check stops it. The key i
 only if you tick the box, where anyone using the same browser profile could read it, so give it a
 spending limit.
 
+## The family's story
+
+A tree can hold one long story, told in chapters of illustrated scenes, maps and close-ups of the
+family's own scans. Somebody who opens the plain address meets it first, and can watch it, read it or
+skip to the tree. Once they have finished or skipped it, that browser opens on the tree, and the story
+stays under More.
+
+The app doesn't write the story, it only tells it. `src/sample/saga.ts` is a short one to copy from, and
+open the sample family to see it play. Put yours in the `sagas` table of a `tree.json`, or in the
+artifact's database:
+
+- A **chapter** has a title, the line it follows (0 to 3, for its color), a road to draw on the map, and
+  its scenes.
+- A **scene** names a picture from `src/story/art/scenes.ts`, or `map`, with a time and a place.
+- A **beat** is the few sentences on screen at one time. `*Stars*` make italics. `scan` shows part of a
+  document, and `show` asks something of the picture, such as the finished chart.
+- `records`, `history` and `imagined` fill the panel behind "What's true here?": what the chapter rests
+  on, which history was looked up and where, and what the teller made up. Fill in all three.
+
+If there is more than one story, the newest is told. Without one, the app opens on the tree.
+
 ## How the data is structured
 
-`src/model/types.ts` describes it. A tree is nine flat tables keyed by id:
+`src/model/types.ts` describes it. A tree is ten flat tables keyed by id:
 
 | Table | Holds |
 |---|---|
@@ -91,6 +113,7 @@ spending limit.
 | `stories` | family stories, and who told them |
 | `questions` | what still needs finding out |
 | `narratives` | life stories, with a fingerprint of the facts they were written from |
+| `sagas` | the whole family's story, in chapters |
 
 Three rules hold throughout:
 
@@ -116,6 +139,7 @@ export > Choose a backup, where it replaces the tree that is there.
 | `src/person`, `src/docs` | profiles, and documents with their viewer |
 | `src/ai`, `src/files` | Claude, and opening, storing and backing up files |
 | `src/narrative` | life stories from the facts alone, without Claude |
+| `src/story` | the family's story: its player, its page to read, and the pictures, which are drawn in code |
 | `src/sample` | an invented family, generated in the browser |
 
 ## Tests

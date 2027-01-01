@@ -263,6 +263,7 @@ export function mergePeople(t: Tree, from: ID, into: ID): void {
   for (const table of ['docs', 'stories', 'questions'] as const) {
     for (const row of Object.values(t[table])) if (row.people.includes(from)) row.people = swap(row.people);
   }
+  for (const saga of Object.values(t.sagas)) for (const r of saga.parts.flatMap((p) => p.records ?? [])) if (r.person === from) r.person = into;
   if (t.narratives[from] && !t.narratives[into]) t.narratives[into] = { ...t.narratives[from], id: into };
   delete t.narratives[from];
   delete t.people[from];

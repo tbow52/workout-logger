@@ -30,6 +30,7 @@ export interface Saved {
   hash?: string;
   sheet?: unknown;
   drafts?: Record<string, unknown>;
+  story?: unknown;
 }
 
 declare global {

@@ -264,6 +264,58 @@ export interface Narrative {
   at: string;
 }
 
+/** A point on the way someone took. Only the named ones are labelled on the map. */
+export interface RoadStop {
+  lat: number;
+  lon: number;
+  name?: string;
+}
+/** A few sentences that are on screen together. Words between asterisks are in italics. */
+export interface SagaBeat {
+  text: string;
+  /** Part of a scan to show with them: x, y, width and height as fractions of the picture. */
+  scan?: { doc: ID; file?: number; box?: [x: number, y: number, w: number, h: number] };
+  /** Something for the picture to do. What there is depends on the picture. */
+  show?: string;
+  /** Names for what it shows, in the order of the chapters they belong to. */
+  marks?: string[];
+}
+export interface SagaScene {
+  /** Which picture goes with it, from `story/art`. */
+  art: string;
+  mood?: string;
+  flip?: boolean;
+  when?: string;
+  where?: string;
+  /** For a map: the ways to draw. Without any, it draws those of every chapter. */
+  roads?: { line?: number; stops: RoadStop[] }[];
+  beats: SagaBeat[];
+}
+export interface SagaPart {
+  id: ID;
+  title: string;
+  /** Whose chapter it is. */
+  of?: string;
+  /** The grandparent line it follows, 0 to 3, for its colour. */
+  line?: number;
+  road?: RoadStop[];
+  scenes: SagaScene[];
+  /** What the chapter rests on, and where the teller filled in. */
+  records?: { text: string; person?: ID; doc?: ID }[];
+  history?: { text: string; url?: string }[];
+  imagined?: string[];
+}
+/** The family's story from beginning to end, in chapters of pictures and words. */
+export interface Saga {
+  id: ID;
+  title: string;
+  about?: string;
+  note?: string;
+  parts: SagaPart[];
+  added: string;
+  at?: string;
+}
+
 export interface Meta {
   id: 'tree';
   title: string;
@@ -284,17 +336,18 @@ export interface Tree {
   stories: Record<ID, Story>;
   questions: Record<ID, Question>;
   narratives: Record<ID, Narrative>;
+  sagas: Record<ID, Saga>;
 }
 
 export type Table = keyof Tree;
 export const TABLES: Table[] = [
-  'meta', 'people', 'families', 'places', 'docs', 'texts', 'stories', 'questions', 'narratives',
+  'meta', 'people', 'families', 'places', 'docs', 'texts', 'stories', 'questions', 'narratives', 'sagas',
 ];
 
 export function emptyTree(title = 'Family tree'): Tree {
   return {
     meta: { tree: { id: 'tree', title, schema: 1 } },
-    people: {}, families: {}, places: {}, docs: {}, texts: {}, stories: {}, questions: {}, narratives: {},
+    people: {}, families: {}, places: {}, docs: {}, texts: {}, stories: {}, questions: {}, narratives: {}, sagas: {},
   };
 }
 

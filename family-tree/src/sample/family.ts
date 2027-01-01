@@ -1,5 +1,6 @@
 import { parseDate } from '../model/dates';
 import { emptyTree, textId, type Citation, type DateValue, type Doc, type Family, type ID, type LifeEvent, type Person, type Tree } from '../model/types';
+import { sampleSaga } from './saga';
 import { drawPage, type Page } from './scans';
 import { seeded } from './seeded';
 
@@ -331,6 +332,8 @@ const added = '2026-01-10T12:00:00.000Z';
 
 /** Adds the records, stories, notes and open questions. */
 function finish(tree: Tree, place: (key: string) => ID, date: (s: string) => DateValue): void {
+  const saga = sampleSaga(added);
+  tree.sagas[saga.id] = saga;
   const doc = (d: Omit<Doc, 'files' | 'added'> & Partial<Doc>) => void (tree.docs[d.id] = { files: [], added, ...d });
   doc({ id: 'docwales', title: 'Llanidloes and Trefeglwys parish registers, 1790–1868', kind: 'church', people: [], placeId: place('llanidloes'), note: 'A made-up source, cited here to show how one works without a scan.' });
   doc({ id: 'docazores', title: 'Ribeira Grande baptisms, marriages and burials, 1690–1895', kind: 'church', people: [], placeId: place('ribeira') });

@@ -54,7 +54,7 @@ interface Bucket {
 const REQUIRED: Record<Table, string[]> = {
   meta: ['title'], people: ['id', 'names', 'events'], families: ['id', 'partners', 'children', 'events'], places: ['id', 'name'],
   docs: ['id', 'title', 'files', 'people'], texts: ['id', 'docId', 'original'], stories: ['id', 'text', 'people'],
-  questions: ['id', 'text', 'people'], narratives: ['id', 'text'],
+  questions: ['id', 'text', 'people'], narratives: ['id', 'text'], sagas: ['id', 'title', 'parts'],
 };
 
 const encoder = new TextEncoder();

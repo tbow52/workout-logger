@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CircleAlert, Plus, Sparkles, Square } from 'lucide-react';
+import { BookOpenText, Check, ChevronDown, CircleAlert, Plus, Sparkles, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useClaude } from '../ai/claude';
 import { lineStory } from '../ai/story';
@@ -14,6 +14,7 @@ import { placeFor, setFact } from '../store/actions';
 import { QuestionList, Unsure, useWriting } from '../person/Profile';
 import { save } from '../person/forms';
 import { store, useTree } from '../store/store';
+import { openStory, sagaOf } from '../story/open';
 import { lineFill, STRONG } from '../theme';
 import { Avatar, Button, canEdit, openPerson, plural } from '../ui/kit';
 import { DateInput, PlaceInput, type PlaceValue } from '../ui/inputs';
@@ -28,13 +29,14 @@ export function Overview() {
   const people = Object.values(tree.people);
   const depth = useMemo(() => knownDepth(tree, root) - (startPair(tree) ? 1 : 0), [tree, root]);
   const questions = Object.values(tree.questions);
-  const issues = issuesOf(tree);
+  const issues = issuesOf(tree), saga = sagaOf(tree);
   const [all, setAll] = useState(false);
   return (
     <div className="panel-in overview">
       <header>
         <h1><span>{plural(people.length, 'person', 'people')},</span> <span>{plural(depth, 'generation')} back</span></h1>
         <p>{nextStep(tree, depth)}</p>
+        {saga && <div className="row"><Button icon={BookOpenText} onClick={() => { closeSheet(); openStory(saga); }}>The family story</Button></div>}
       </header>
       {canEdit() && <QuickFacts />}
       <Generations depth={depth} />

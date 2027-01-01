@@ -1,5 +1,5 @@
 import {
-  BookOpenText, ChartGantt, Ellipsis, FileDown, FileUp, Images, KeyRound, MapPin, Pencil, Plus, Redo2, Search as SearchIcon, TreePine, Undo2, UserPlus, Users, ScrollText,
+  BookOpenText, ChartGantt, Ellipsis, FileDown, FileUp, Images, KeyRound, MapPin, Pencil, Plus, Redo2, Search as SearchIcon, TreePine, Undo2, UserPlus, Users, ScrollText, X,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { FanView } from '../fan/FanView';
@@ -11,6 +11,7 @@ import { Profile } from '../person/Profile';
 import { undoStep } from '../person/forms';
 import { useLocateEverything } from '../places/locateAll';
 import { store, useStore } from '../store/store';
+import { forgetStory, openStory, resumeStory, sagaOf, useStory } from '../story/open';
 import { Button, canEdit, IconButton, Menu, plural, type Icon } from '../ui/kit';
 import { PeopleView } from '../views/PeopleView';
 import { isSample, leaveSample, openSample } from './open';
@@ -43,6 +44,7 @@ export function App() {
   const phone = usePhone();
   const wide = useWide();
   const { search } = useUi();
+  const { show } = useStory();
   useLocateEverything();
   useShortcuts();
   useEffect(() => dropOldOffers(step), [step]);
@@ -60,6 +62,12 @@ export function App() {
         <div className="banner">
           <span>{phone ? 'A made-up family for trying things out. Nothing here is saved.' : 'This is a made-up family for trying things out. Nothing you change here is saved.'}</span>
           <Button onClick={leaveSample}>Back to my tree</Button>
+        </div>
+      )}
+      {show === 'away' && (
+        <div className="banner returns">
+          <Button icon={BookOpenText} onClick={resumeStory}>Back to the story</Button>
+          <IconButton label="Stay here" icon={X} onClick={forgetStory} />
         </div>
       )}
       <div className="body">
@@ -92,6 +100,7 @@ function Header({ phone }: { phone: boolean }) {
   const { view } = useRoute();
   const edit = canEdit();
   const upload = store().backend.canUpload;
+  const saga = sagaOf(tree);
   const add = (kind: 'solid' | undefined) => edit && (
     <Menu
       label="Add" icon={Plus} kind={kind} text={phone ? undefined : 'Add'}
@@ -118,6 +127,7 @@ function Header({ phone }: { phone: boolean }) {
         <Menu
           label="More" icon={Ellipsis}
           items={[
+            saga && { label: 'The family story', hint: 'Watch it or read it', icon: BookOpenText, run: () => openStory(saga) },
             phone && edit && !!canUndo && { label: 'Undo', hint: canUndo, icon: Undo2, run: undoStep },
             !!canRedo && { label: 'Redo', hint: canRedo, icon: Redo2, run: () => void store().redo() },
             { label: 'Back up or export', icon: FileDown, run: () => openSheet({ type: 'data' }) },
@@ -196,6 +206,8 @@ function Progress() {
 function useShortcuts() {
   useEffect(() => {
     const hear = (e: KeyboardEvent) => {
+      // The story has keys of its own.
+      if (document.querySelector('.saga:not(.leaving)')) return;
       const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
       const mod = e.metaKey || e.ctrlKey;
       if ((mod && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !mod)) {
