@@ -56,6 +56,7 @@ function OnePlace({ id, onPin, onClose, onBack }: { id: ID; onPin: (id: ID) => v
       <p className="quiet">{[people.size > 0 && plural(people.size, 'person', 'people'), years && (years[0] === years[1] ? String(years[0]) : `${years[0]} to ${years[1]}`)].filter(Boolean).join(', ') || 'No events here'}</p>
       {place.lat === undefined ? <p className="hint">This place isn't on the map yet.</p>
         : place.via === 'region' ? <p className="hint">Only a region is named, so this mark is in the middle of it.</p>
+          : place.via === 'pin' && !rest.length ? <p className="hint">Only {first} is named. This mark was put where it most likely means, which is a guess.</p>
           : place.guess ? <p className="hint">More than one place has this name. The mark is on the largest.</p> : null}
       {canEdit() && (
         <div className="row">
