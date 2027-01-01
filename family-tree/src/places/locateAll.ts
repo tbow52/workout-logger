@@ -11,8 +11,9 @@ const tried = new Set<string>();
  */
 export function useLocateEverything(): void {
   const { tree, phase, confirmed } = useStore();
+  const { canEdit } = store().backend;
   useEffect(() => {
-    if (phase !== 'ready' || !confirmed || !store().backend.canEdit) return;
+    if (phase !== 'ready' || !confirmed || !canEdit) return;
     const lost = Object.values(tree.places).filter((p) => p.lat === undefined && !tried.has(`${p.id}${p.name}`));
     if (!lost.length) return;
     const mine = store();
@@ -31,5 +32,5 @@ export function useLocateEverything(): void {
       });
     }, 700);
     return () => clearTimeout(t);
-  }, [tree.places, phase, confirmed]);
+  }, [tree.places, phase, confirmed, canEdit]);
 }

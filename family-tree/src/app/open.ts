@@ -12,7 +12,8 @@ export async function openHome(): Promise<boolean> {
   if (inPage()) {
     const db = await service<PageDb>('db');
     if (!db) return false;
-    const backend = new PageBackend(db, null, true);
+    const backend = new PageBackend(db, null, false);
+    backend.asking = true;
     const mine = (home = new Store(backend));
     showStore(mine);
     // The tree shows straight away. These two can take a while, or be refused.
@@ -20,11 +21,12 @@ export async function openHome(): Promise<boolean> {
       backend.assets = a;
       mine.refresh();
     });
+    // Everyone may only look until the host says this is the owner. It says nothing at all about what
+    // someone invited from outside may write, so that can't be asked instead.
     void service<PageUser>('user').then(async (u) => {
-      if ((await u?.can('data.write').catch(() => null)) === false) {
-        backend.canEdit = false;
-        mine.refresh();
-      }
+      backend.canEdit = (await u?.isOwner().catch(() => false)) === true;
+      backend.asking = false;
+      mine.refresh();
     });
     return true;
   }

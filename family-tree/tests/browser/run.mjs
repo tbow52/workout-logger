@@ -418,7 +418,16 @@ const checks = {
   'phone: someone who may only look sees no way to change things': async () => {
     const a = await open({ ...PHONE, canEdit: false });
     await a.button(/About this tree/).waitFor();
+    await a.page.waitForTimeout(600);
     assert.equal(await a.page.getByRole('button', { name: 'Add', exact: true }).count(), 0);
+    await a.button('More').click();
+    assert.equal(await a.page.getByText(/Back up or export|Rename this tree|sample family/).count(), 0);
+    await a.page.keyboard.press('Escape');
+    for (const view of ['Documents', 'Timeline', 'Map', 'People']) {
+      await a.tab(view);
+      await a.page.waitForTimeout(250);
+      assert.equal(await a.page.getByRole('button', { name: /^(Add|Edit|Remove|Rename|Place it)/ }).count(), 0, view);
+    }
     await a.tab('People');
     await a.page.getByRole('link', { name: /Dora Ellery/ }).click();
     await a.page.getByRole('heading', { name: 'Dora Ellery' }).waitFor();

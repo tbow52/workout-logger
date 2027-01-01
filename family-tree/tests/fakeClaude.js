@@ -128,7 +128,9 @@ export function makeFakeClaude({ docs = {}, answers, canEdit = true, latency = 0
       return { status: 'saved' };
     },
   };
-  const user = { isOwner: async () => canEdit, canEdit: async () => canEdit, can: async () => canEdit };
+  // The answer comes after the tree, as it does for real. Nothing is said about what a guest may write.
+  const later = (x) => new Promise((r) => setTimeout(r, 250, x));
+  const user = { isOwner: () => later(canEdit), canEdit: () => later(canEdit), can: () => later(canEdit || null) };
   const all = { db, assets, sample, downloads, user };
   return { claude: { use: async (name) => all[name] ?? null }, log, store, files, db };
 }

@@ -20,6 +20,7 @@ export function Welcome() {
       t.meta.tree.title = surname.trim() ? `${surname.trim()} family tree` : 'Family tree';
     });
   };
+  if (store().backend.asking) return null;
   if (!canEdit()) return <div className="notice"><h1>This tree is empty</h1><p>Whoever it belongs to hasn't added anyone yet.</p></div>;
   return (
     <main className="welcome">

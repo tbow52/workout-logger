@@ -68,6 +68,7 @@ export class PageBackend implements Backend {
   private home = new Map<Table, Map<ID, string>>(TABLES.map((t) => [t, new Map()]));
   private ready = new Set<Table>();
   private confirmed = new Set<Table>();
+  asking = false;
 
   /** File storage and edit rights arrive after the tree does, so both can change once. */
   constructor(private db: PageDb, public assets: PageAssets | null, public canEdit: boolean) {}

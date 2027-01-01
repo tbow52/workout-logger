@@ -20,6 +20,8 @@ export interface Backend {
   /** `page`: the private page's own database. `browser`: this browser only. `memory`: nothing is kept. */
   kind: 'page' | 'browser' | 'memory';
   canEdit: boolean;
+  /** Still finding out whether this person may edit. */
+  asking?: boolean;
   canUpload: boolean;
   listen(listener: Listener): () => void;
   save(changes: Change[]): Promise<void>;

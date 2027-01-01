@@ -18,7 +18,7 @@ export interface Downloads {
   save(file: { filename: string; data: Blob | string }): Promise<{ status: string }>;
 }
 export interface PageUser {
-  can(what: string): Promise<boolean | null>;
+  isOwner(): Promise<boolean>;
 }
 
 interface Claude {

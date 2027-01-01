@@ -17,6 +17,7 @@ how Claude is reached.
 |---|---|---|
 | Build | `npm run build:page` → `dist-page/` | `npm run build` → `dist/` |
 | Tree and scans are kept in | the artifact's own database and file storage | this browser, on this device only (IndexedDB) |
+| Who can change the tree | its owner; anyone they share it with can only look | whoever uses that browser |
 | Reading records and writing stories | the viewer's own Claude account, after they allow it | an Anthropic API key you enter, billed to you |
 | Reading clear print without Claude | – | on the device, English and German |
 | Saving a GEDCOM file | inside a small zip | directly |

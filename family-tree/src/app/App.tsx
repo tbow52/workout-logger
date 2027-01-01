@@ -130,10 +130,10 @@ function Header({ phone }: { phone: boolean }) {
             saga && { label: 'The family story', hint: 'Watch it or read it', icon: BookOpenText, run: () => openStory(saga) },
             phone && edit && !!canUndo && { label: 'Undo', hint: canUndo, icon: Undo2, run: undoStep },
             !!canRedo && { label: 'Redo', hint: canRedo, icon: Redo2, run: () => void store().redo() },
-            { label: 'Back up or export', icon: FileDown, run: () => openSheet({ type: 'data' }) },
+            edit && { label: 'Back up or export', icon: FileDown, run: () => openSheet({ type: 'data' }) },
             edit && { label: 'Rename this tree', icon: Pencil, run: () => openSheet({ type: 'title' }) },
             !__PAGE__ && { label: 'Claude API key', icon: KeyRound, run: () => openSheet({ type: 'key' }) },
-            isSample() ? { label: 'Back to my tree', icon: TreePine, run: leaveSample } : { label: 'Open the sample family', hint: 'Your own tree stays as it is', icon: TreePine, run: () => void openSample() },
+            isSample() ? { label: 'Back to my tree', icon: TreePine, run: leaveSample } : edit && { label: 'Open the sample family', hint: 'Your own tree stays as it is', icon: TreePine, run: () => void openSample() },
           ]}
         />
       </div>
