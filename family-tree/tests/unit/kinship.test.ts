@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ancestorDepths, briefPlace, childrenOf, eventsOf, indexOf, lifespan, livingState, parentsOf, relationLabel, relationship, siblingsOf, startDepths, startPair } from '../../src/model/kinship';
-import { buildFan, findSlot, fitFan, placeAt } from '../../src/fan/layout';
+import { anglesOf, buildFan, findSlot, fitFan, heightFor, MAX_GENERATIONS, pathDown, placeAt } from '../../src/fan/layout';
 import { firstName, fold, givenNamesMatch, parseName } from '../../src/model/names';
 import { parseDate } from '../../src/model/dates';
 import { family, person, threeGenerations } from './helpers';
@@ -189,10 +189,42 @@ describe('a tree that starts from a couple', () => {
     const fan = buildFan(t, 'me', 3, true);
     expect(findSlot(fan, 'me')).toBeUndefined();
     expect(findSlot(fan, 'dad')).toMatchObject({ g: 1, i: 0 });
-    const geo = fitFan(800, 500, 3, 'half', 14, true);
+    const geo = fitFan(800, 500, 3, 14, true);
     expect(geo.r[0]).toBe(0);
     expect(placeAt(geo, -20, -20)).toEqual({ g: 1, i: 0 });
     expect(placeAt(geo, 20, -20)).toEqual({ g: 1, i: 1 });
+  });
+
+  it('keeps everyone above the middle and on the same side as their child', () => {
+    const middleOf = (g: number, i: number) => anglesOf(g, i).reduce((x, y) => x + y) / 2;
+    for (let g = 1; g <= MAX_GENERATIONS; g++) for (let i = 0; i < 2 ** g; i++) {
+      const a = middleOf(g, i);
+      expect(Math.sin(a)).toBeLessThan(0);
+      for (const p of pathDown(g, i)) if (p.g) expect(Math.cos(middleOf(p.g, p.i)) < 0).toBe(Math.cos(a) < 0);
+    }
+  });
+
+  it('finds people along the flat edge and nobody below it', () => {
+    const geo = fitFan(800, 500, 3, 14, true);
+    expect(placeAt(geo, -300, 0)).toMatchObject({ i: 0 });
+    expect(placeAt(geo, -300, -0)).toMatchObject({ i: 0 });
+    const right = placeAt(geo, 300, 0)!;
+    expect(right.i).toBe(2 ** right.g - 1);
+    expect(placeAt(geo, 20, 20)).toBeUndefined();
+    const one = fitFan(800, 500, 3);
+    expect(placeAt(one, 0, 20)).toEqual({ g: 0, i: 0 });
+  });
+
+  it('fits the box it is given, and fills a picture sized for it', () => {
+    for (const pair of [true, false]) {
+      for (const [w, h] of [[402, 480], [1200, 500], [300, 900]]) {
+        const geo = fitFan(w, h, 9, 14, pair), R = geo.r.at(-1)!;
+        expect(geo.cx - R).toBeGreaterThanOrEqual(13.99);
+        expect(geo.cy - R).toBeGreaterThanOrEqual(13.99);
+        expect(geo.cy + geo.r[0]).toBeLessThanOrEqual(h - 13.99);
+      }
+      expect(fitFan(1000, heightFor(1000, 9, 30, pair), 9, 30, pair).r.at(-1)).toBeCloseTo(470);
+    }
   });
 
   it('falls back to the one person when a parent is missing', () => {

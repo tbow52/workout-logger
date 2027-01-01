@@ -2,7 +2,7 @@ import { bornAs, birthLike, indexOf, lifespan, placeName, shortPlace, type Line 
 import { firstName } from '../model/names';
 import type { ID, Person, Tree } from '../model/types';
 import { INK, mix, NEUTRAL, TINTS } from '../theme';
-import { anglesOf, pathDown, type Fan, type Geometry, type Slot } from './layout';
+import { anglesOf, pathDown, SPAN, type Fan, type Geometry, type Slot } from './layout';
 
 export interface View {
   k: number;
@@ -189,9 +189,9 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   for (let g = 1; g <= fan.gens; g++) {
     const [r0, r1] = ringOf(g);
-    const across = (geo.span / 2 ** g) * ((r0 + r1) / 2);
+    const across = (SPAN / 2 ** g) * ((r0 + r1) / 2);
     for (const s of fan.rows[g].values()) {
-      const [a0, a1] = anglesOf(geo, g, s.i);
+      const [a0, a1] = anglesOf(g, s.i);
       if (!s.id) {
         // Nothing is known from here outward, so the rest of the slice stays pale.
         for (let o = g; o <= fan.gens; o++) {
@@ -256,7 +256,7 @@ export function drawFan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     ctx.beginPath();
     if (!at.g) ctx.arc(0, 0, r1 + 1, 0, TAU);
     else {
-      const [a0, a1] = anglesOf(geo, at.g, at.i);
+      const [a0, a1] = anglesOf(at.g, at.i);
       wedge(ctx, r0, r1, a0, a1, -1);
     }
     ctx.strokeStyle = ink.ink;
@@ -304,8 +304,8 @@ class TextPainter {
     this.ctx.setTransform(c, s, -s, c, this.dpr * (this.ox + x), this.dpr * (this.oy + y));
   }
 
-  /** Writes along a circle, letter by letter. `flip` keeps the lower half of a full circle upright. */
-  curved(row: Row, width: Width, radius: number, middle: number, flip: boolean) {
+  /** Writes along a circle, letter by letter. */
+  curved(row: Row, width: Width, radius: number, middle: number) {
     const { ctx } = this;
     const steps = advances(ctx, row.text, row.weight, width);
     const total = steps.at(-1)! * row.size;
@@ -316,8 +316,8 @@ class TextPainter {
       const mid = ((steps[n] + steps[n + 1]) / 2) * row.size - total / 2;
       n++;
       if (ch === ' ') continue;
-      const a = middle + (flip ? -mid : mid) / radius;
-      this.at(radius * Math.cos(a), radius * Math.sin(a), a + (flip ? -Math.PI / 2 : Math.PI / 2));
+      const a = middle + mid / radius;
+      this.at(radius * Math.cos(a), radius * Math.sin(a), a + Math.PI / 2);
       ctx.fillText(ch, 0, row.size * 0.35);
     }
   }
@@ -360,15 +360,14 @@ function writeRows(text: TextPainter, { r0, r1, a0, a1 }: Box, { along, pad, wid
   const lead = rows.map((row) => row.size * (row.weight > 500 ? LEAD : SMALL_LEAD));
   const total = lead.reduce((x, y) => x + y, 0);
   if (along) {
-    const flip = Math.sin(mid) > 0.2;
-    const rm = (r0 + r1) / 2;
-    let from = flip ? rm - total / 2 + taken / 2 : rm + total / 2 - taken / 2;
+    let from = (r0 + r1) / 2 + total / 2 - taken / 2;
     rows.forEach((row, n) => {
-      text.curved(row, width, flip ? from + lead[n] / 2 : from - lead[n] / 2, mid, flip);
-      from += flip ? lead[n] : -lead[n];
+      text.curved(row, width, from - lead[n] / 2, mid);
+      from -= lead[n];
     });
     return;
   }
+  // Names on the left read inward and names on the right outward. No line of descent crosses over.
   const flip = Math.cos(mid) < 0;
   const start = r0 + pad;
   let from = -total / 2;
@@ -405,7 +404,7 @@ function personLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sc
   const taken = photo ? photo + 5 : 0;
   if (image) {
     const mid = (box.a0 + box.a1) / 2;
-    const r = Math.sin(mid) > 0.2 ? box.r0 + room.pad + photo / 2 : box.r1 - room.pad - photo / 2;
+    const r = box.r1 - room.pad - photo / 2;
     picture(ctx, text, { image, size: photo }, r * Math.cos(mid), r * Math.sin(mid));
   }
 
@@ -457,12 +456,10 @@ function centreLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Sc
 }
 
 /** One of a couple in the middle: level type in the roomiest part of their share of the circle. */
-function halfLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, { s, r1: r, a0, a1 }: Box, colour: string) {
+function halfLabel(ctx: CanvasRenderingContext2D, text: TextPainter, scene: Scene, { s, r1: r }: Box, colour: string) {
   if (r < 28) return;
   const { tree, fan } = scene;
-  const share = a1 - a0;
-  // A quarter circle holds the least. A third and a half reach below the middle.
-  const [y, tall, wide] = share < 1.7 ? [-0.33, 0.52, 0.72] : share < 2.5 ? [-0.24, 0.66, 0.74] : [0, 0.9, 0.8];
+  const [y, tall, wide] = [-0.33, 0.52, 0.72];
   const x = (s.i ? 1 : -1) * r * (0.05 + wide / 2);
   const couple = [...fan.rows[1].values()].flatMap((o) => (o.id ? [tree.people[o.id]] : []));
   // Portraits only when both have one, so neither looks more important.

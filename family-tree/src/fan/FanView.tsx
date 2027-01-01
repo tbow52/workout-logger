@@ -14,18 +14,17 @@ import { calm, INK, lineFill, useDark } from '../theme';
 import { Button, canEdit, IconButton, openPerson, plural, portraitKey, Segmented } from '../ui/kit';
 import { drawFan, forgetWidths, type Scene } from './draw';
 import { AncestorList } from './AncestorList';
-import { anglesOf, boundsOf, buildFan, findSlot, fitFan, knownDepth, MAX_GENERATIONS, placeAt, type Fan, type Shape } from './layout';
+import { anglesOf, boundsOf, buildFan, findSlot, fitFan, heightFor, knownDepth, MAX_GENERATIONS, placeAt, SPAN, type Fan } from './layout';
 
 type Place = { g: number; i: number };
 
 export interface ChartPrefs {
-  shape: Shape | 'auto';
   shade: 'generation' | 'proof';
   /** Generations to show. 0 means one more than are known. */
   gens: number;
   as: 'chart' | 'list';
 }
-export const useChartPrefs = () => usePref<ChartPrefs>('chart', { shape: 'auto', shade: 'generation', gens: 0, as: 'chart' });
+export const useChartPrefs = () => usePref<ChartPrefs>('chart', { shade: 'generation', gens: 0, as: 'chart' });
 
 export const generationsShown = (tree: Tree, center: ID, wanted: number): number =>
   wanted || Math.min(MAX_GENERATIONS, Math.max(3, knownDepth(tree, center, MAX_GENERATIONS) + 1));
@@ -70,7 +69,7 @@ function Toolbar({ prefs, setPrefs, gens, pair, center }: OptionProps & { center
       {roomy ? <ChartOptions prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} /> : (
         <>
           <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} />
-          <Button icon={SlidersHorizontal} onClick={() => openSheet({ type: 'chart' })}>Shape and colors</Button>
+          <Button icon={SlidersHorizontal} onClick={() => openSheet({ type: 'chart' })}>Colors</Button>
         </>
       )}
       <span className="grow" />
@@ -100,15 +99,6 @@ export function ChartOptions({ prefs, setPrefs, gens, pair }: OptionProps) {
     <>
       <Generations prefs={prefs} setPrefs={setPrefs} gens={gens} pair={pair} />
       <label className="pick">
-        <span>Shape</span>
-        <select value={prefs.shape} onChange={(e) => setPrefs({ ...prefs, shape: e.target.value as ChartPrefs['shape'] })}>
-          <option value="auto">Best fit</option>
-          <option value="half">Half circle</option>
-          <option value="wide">Wide fan</option>
-          <option value="full">Full circle</option>
-        </select>
-      </label>
-      <label className="pick">
         <span>Strong color means</span>
         <select value={prefs.shade} onChange={(e) => setPrefs({ ...prefs, shade: e.target.value as ChartPrefs['shade'] })}>
           <option value="generation">Closer generation</option>
@@ -136,7 +126,7 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
   const first: Place = pair ? { g: 1, i: 0 } : { g: 0, i: 0 };
 
   const fan = useMemo(() => buildFan(tree, center, gens, pair), [tree, center, gens, pair]);
-  const geo = useMemo(() => fitFan(size.w, size.h, gens, prefs.shape, undefined, pair), [size, gens, prefs.shape, pair]);
+  const geo = useMemo(() => fitFan(size.w, size.h, gens, undefined, pair), [size, gens, pair]);
   const editable = canEdit();
 
   // Everything the painter needs, readable from event handlers that outlive a render.
@@ -178,7 +168,7 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
   }, [paint]);
 
   // The narrowest wedge should end up wide enough to read.
-  const closest = Math.min(160, Math.max(6, 34 / ((geo.span * geo.r[gens - 1]) / 2 ** gens)));
+  const closest = Math.min(160, Math.max(6, 34 / ((SPAN * geo.r[gens - 1]) / 2 ** gens)));
   useEffect(() => {
     const el = canvas.current!;
     const z = d3zoom<HTMLCanvasElement, unknown>().scaleExtent([1, closest]).clickDistance(5).tapDistance(12)
@@ -195,15 +185,15 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
     return () => void s.on('.zoom', null);
   }, [size, closest, paint]);
 
-  // A new middle, shape or number of generations starts from the whole chart.
+  // A new middle or number of generations starts from the whole chart.
   const seen = useRef('');
   useEffect(() => {
-    const now = `${center} ${pair} ${gens} ${geo.shape}`;
+    const now = `${center} ${pair} ${gens}`;
     if (seen.current && seen.current !== now && zoom.current) select(canvas.current!).call(zoom.current.transform, zoomIdentity);
     seen.current = now;
     setHover(undefined);
     setFocus(undefined);
-  }, [center, pair, gens, geo.shape]);
+  }, [center, pair, gens]);
 
   useEffect(paint);
   useEffect(() => images.listen(paint), [images, paint]);
@@ -220,7 +210,7 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
 
   const flyToPlace = useCallback((p: Place) => {
     const { geo: g } = scene.current!;
-    const [a0, a1] = p.g ? anglesOf(g, p.g, p.i) : [0, Math.PI * 2];
+    const [a0, a1] = p.g ? anglesOf(p.g, p.i) : [0, Math.PI * 2];
     // Close enough to read the name, with the neighbours still in view.
     flyTo(boundsOf(g, p.g ? g.r[p.g - 1] : 0, g.r[p.g], a0, a1), p.g <= 2 ? 0.5 : 0.34);
   }, [flyTo]);
@@ -299,8 +289,7 @@ function Chart({ center, pair, gens, prefs, onList }: { center: ID; pair: boolea
 
   const spoken = focus && fan.rows[focus.g].get(focus.i);
   const lineBox = (n: number) => {
-    const quarter = geo.span / 4;
-    flyTo(boundsOf(geo, geo.r[0], geo.r[gens], geo.a0 + quarter * n, geo.a0 + quarter * (n + 1)), 0.94);
+    flyTo(boundsOf(geo, geo.r[0], geo.r[gens], ...anglesOf(2, n)), 0.94);
   };
   const tip = hover && !phone ? fan.rows[hover.g]?.get(hover.i) : undefined;
   const picked = phone && route.person && route.peek && tree.people[route.person] ? route.person : undefined;
@@ -444,8 +433,9 @@ async function savePoster(from: Scene, title: string) {
   const { fan } = from;
   const W = [1100, 1100, 1100, 1100, 1300, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4000][fan.gens];
   const [w, head] = [W, W * 0.07];
-  const h = Math.round(W * 0.78);
-  const geo = fitFan(w, h - head, fan.gens, 'auto', W * 0.03, fan.pair);
+  const pad = W * 0.03;
+  const h = Math.round(head + heightFor(w, fan.gens, pad, fan.pair));
+  const geo = fitFan(w, h - head, fan.gens, pad, fan.pair);
   // Phones refuse pictures over about 16 million pixels.
   const dpr = Math.min(4, Math.sqrt(16e6 / (w * h)));
   const c = document.createElement('canvas');

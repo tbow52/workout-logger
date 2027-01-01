@@ -99,7 +99,7 @@ export const usePhone = (): boolean => useMedia('(max-width: 719px)');
 /** Wide enough for the profile to sit beside the chart. */
 export const useWide = (): boolean => useMedia('(min-width: 1060px)');
 
-/** A setting remembered in this browser only, such as the chart's shape. */
+/** A setting remembered in this browser only, such as how many generations the chart shows. */
 export function usePref<T>(key: string, initial: T): [T, (v: T) => void] {
   const name = `family-tree.${key}`;
   const [value, setValue] = useState<T>(() => {

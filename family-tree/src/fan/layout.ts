@@ -1,8 +1,6 @@
 import { indexOf, parentsOf, type Line } from '../model/kinship';
 import type { ID, Tree } from '../model/types';
 
-export type Shape = 'half' | 'wide' | 'full';
-export const DEGREES: Record<Shape, number> = { half: 180, wide: 240, full: 360 };
 export const MAX_GENERATIONS = 12;
 
 /** One place in the chart. Without an `id` it's a parent nobody has filled in yet. */
@@ -81,12 +79,16 @@ export function knownDepth(tree: Tree, center: ID, limit = 60): number {
 export interface Geometry {
   /** Outer radius of each generation, starting with the middle circle, which is 0 when a couple fills it. */
   r: number[];
-  /** Angle where the father's side starts, clockwise from the right. */
-  a0: number;
-  span: number;
   cx: number;
   cy: number;
 }
+
+/**
+ * The chart is always a half circle. Anything wider puts ancestors below the middle, where names
+ * have to turn over to stay upright and no longer run the same way as their children's.
+ */
+const START = -Math.PI;
+export const SPAN = Math.PI;
 
 const middle = (gens: number) => [0.3, 0.3, 0.24, 0.205, 0.17, 0.145, 0.125, 0.115, 0.108, 0.1, 0.095, 0.09, 0.085][gens];
 
@@ -106,24 +108,23 @@ function rings(gens: number, R: number, pair: boolean): number[] {
   return r;
 }
 
-/** The largest fan that fits a box. `auto` picks whichever shape gives the names most room. */
-export function fitFan(w: number, h: number, gens: number, shape: Shape | 'auto', pad = 14, pair = false): Geometry & { shape: Shape } {
-  const core = pair ? 0 : middle(gens);
+/** How far the fan reaches below its flat edge, as a share of its radius. Only one person's circle does. */
+const below = (gens: number, pair: boolean) => (pair ? 0 : middle(gens));
+
+/** The height a fan needs to fill a width. */
+export const heightFor = (w: number, gens: number, pad: number, pair: boolean): number => (w / 2 - pad) * (1 + below(gens, pair)) + pad * 2;
+
+/** The largest fan that fits a box. */
+export function fitFan(w: number, h: number, gens: number, pad = 14, pair = false): Geometry {
+  const core = below(gens, pair);
   const W = Math.max(w - pad * 2, 60), H = Math.max(h - pad * 2, 60);
-  const radius: Record<Shape, number> = {
-    half: Math.min(W / 2, H / (1 + core)), wide: Math.min(W / 2, H / 1.5), full: Math.min(W, H) / 2,
-  };
-  const pick = shape !== 'auto' ? shape
-    : (['half', 'wide', 'full'] as const).reduce((a, b) => (DEGREES[b] * radius[b] ** 2 > DEGREES[a] * radius[a] ** 2 * 1.04 ? b : a));
-  const R = radius[pick];
-  const below = pick === 'half' ? R * core : pick === 'wide' ? R / 2 : R;
-  const span = (DEGREES[pick] * Math.PI) / 180;
-  return { shape: pick, r: rings(gens, R, pair), a0: -Math.PI / 2 - span / 2, span, cx: w / 2, cy: pad + (H - R - below) / 2 + R };
+  const R = Math.min(W / 2, H / (1 + core));
+  return { r: rings(gens, R, pair), cx: w / 2, cy: pad + (H - R * (1 + core)) / 2 + R };
 }
 
-export function anglesOf(geo: Geometry, g: number, i: number): [number, number] {
-  const step = geo.span / 2 ** g;
-  return [geo.a0 + step * i, geo.a0 + step * (i + 1)];
+export function anglesOf(g: number, i: number): [number, number] {
+  const step = SPAN / 2 ** g;
+  return [START + step * i, START + step * (i + 1)];
 }
 
 /** Which place is under a point, given relative to the middle of the unzoomed chart. */
@@ -132,9 +133,10 @@ export function placeAt(geo: Geometry, x: number, y: number): { g: number; i: nu
   const g = geo.r.findIndex((r) => d <= r);
   if (g < 0) return undefined;
   if (g === 0) return { g: 0, i: 0 };
-  let a = Math.atan2(y, x) - geo.a0;
-  a -= Math.floor(a / (2 * Math.PI)) * 2 * Math.PI;
-  return a > geo.span ? undefined : { g, i: Math.min(2 ** g - 1, Math.floor((a / geo.span) * 2 ** g)) };
+  if (y > 0) return undefined;
+  // Straight left is one end of the half circle, and atan2 may call it either pi or minus pi.
+  const a = x < 0 && y === 0 ? 0 : Math.atan2(y, x) - START;
+  return { g, i: Math.min(2 ** g - 1, Math.floor((a / SPAN) * 2 ** g)) };
 }
 
 /** Box around part of the chart, for zooming to it. */
