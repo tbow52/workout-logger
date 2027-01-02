@@ -51,6 +51,20 @@ describe('life stories from facts', () => {
       'Kari died there on April 6, 1892, at 50.',
     ]);
   });
+  it('reads well when a date only says before, and when the death says where rather than why', () => {
+    const t = emptyTree();
+    const a = person(t, 'a', 'Ada/Moe', 'F', { birth: '19 Jun 1833', death: '23 Dec 1887' });
+    person(t, 'b', 'Bo/Lie', 'M');
+    family(t, 'f', ['a', 'b'], []);
+    t.families.f.events.push({ id: 'w', type: 'marriage', date: parseDate('before 4 Apr 1857') });
+    const died = a.events.find((e) => e.type === 'death')!;
+    died.detail = 'In the hospital, of heart disease';
+    const text = composeLife(t, 'a').join(' ');
+    expect(text).toContain('Ada married Bo Lie before April 4, 1857.');
+    expect(text).toContain('at 54, in the hospital, of heart disease.');
+    died.detail = 'Influenza';
+    expect(composeLife(t, 'a').join(' ')).toContain('at 54, of influenza.');
+  });
   it('gathers censuses in one place into a sentence', () => {
     const t = emptyTree();
     at(t, 'p1', 'Lowell, Massachusetts');

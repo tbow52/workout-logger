@@ -8,7 +8,7 @@ import { go, useRoute } from '../app/route';
 import { openSheet, toast, useDraft, useWide } from '../app/ui';
 import { showInChart } from '../fan/FanView';
 import { addFiles } from '../files/intake';
-import { formatDate, yearLabel, yearsBetween } from '../model/dates';
+import { formatDate, yearLabel, isOpenEnded, yearsBetween } from '../model/dates';
 import { DOC_KINDS, EVENTS, eventLabel } from '../model/events';
 import {
   birthLike, childrenOf, eventsOf, indexOf, lifespan, livingState, parentRefs, parentsOf, partnersOf, placeName, relationLabel, siblingsOf, startPair, startPerson, type PlacedEvent,
@@ -152,7 +152,7 @@ function Fact({ at, who, born }: { at: PlacedEvent; who: ID; born: ReturnType<ty
   const line = indexOf(tree).lineOf.get(who);
   const other = at.people.find((x) => x !== who);
   const place = placeName(tree, e.placeId);
-  const age = e !== born && e.date && born?.date ? yearsBetween(born.date, e.date) : undefined;
+  const age = e !== born && e.date && born?.date && (e.type === 'death' || !isOpenEnded(e.date)) ? yearsBetween(born.date, e.date) : undefined;
   const docs = (e.cites ?? []).filter((c) => tree.docs[c.docId]);
   return (
     <li>

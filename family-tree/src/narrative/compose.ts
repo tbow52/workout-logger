@@ -1,4 +1,4 @@
-import { dateInSentence, daysBetween, formatDate, yearOf, yearsBetween } from '../model/dates';
+import { dateInSentence, daysBetween, formatDate, yearOf, isOpenEnded, yearsBetween } from '../model/dates';
 import { eventLabel } from '../model/events';
 import {
   ancestorDepths, birthLike, birthOf, childrenOf, deathLike, deathOf, eventsOf, firmTree, indexOf, livingState, parentRefs, parentsOf, partnersOf,
@@ -100,7 +100,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
       continue;
     }
     const spot = whenWhere(e, e.type === 'emigration' ? 'from' : 'in');
-    const age = e.date && born?.date ? yearsBetween(born.date, e.date) : undefined;
+    const age = e.date && born?.date && !isOpenEnded(e.date) ? yearsBetween(born.date, e.date) : undefined;
     const aged = age && age.years > 0 && age.years < 110 ? `, at ${age.exact ? '' : 'about '}${age.years}` : '';
     if (familyId) {
       const other = tree.families[familyId].partners.find((x) => x !== id);
@@ -159,7 +159,7 @@ export function composeLife(tree: Tree, id: ID): string[] {
   if (died) {
     const age = yearsBetween(birthLike(p)?.date, died.date);
     const aged = age && age.years >= 0 && age.years < 120 ? `, ${age.exact ? 'at' : 'at about'} ${age.years}` : '';
-    end.push(`${name} died${whenWhere(died)}${aged}${died.detail ? `, of ${lowerFirst(died.detail)}` : ''}.${died.date ? '' : " The date isn't recorded yet."}`);
+    end.push(`${name} died${whenWhere(died)}${aged}${died.detail ? `, ${/^(in|on|at|while|after|during|from|near) /i.test(died.detail) ? '' : 'of '}${lowerFirst(died.detail)}` : ''}.${died.date ? '' : " The date isn't recorded yet."}`);
     if (died.unsure) end.push('That still needs checking.');
   }
   if (rest) end.push(`${name} was ${rest.type === 'burial' ? 'buried' : 'cremated'}${rest.detail ? ` at ${rest.detail}` : ''}${whenWhere(rest)}.`);

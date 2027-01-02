@@ -212,6 +212,9 @@ export function yearFraction(d: DateValue | undefined): number | undefined {
 /** True when the date names one day, month or year without "about" or a range. */
 export const isExact = (d: DateValue | undefined): boolean => !!d?.a && !d.q && !d.text;
 
+/** True when the date only says before or after when, so no age can be worked out from it. */
+export const isOpenEnded = (d: DateValue | undefined): boolean => d?.q === 'before' || d?.q === 'after' || d?.q === 'to';
+
 function showPoint(p: DatePoint, short: boolean): string {
   const y = `${p.y}${p.alt ? `/${String(p.alt).slice(-2)}` : ''}${p.bce ? ' BCE' : ''}`;
   if (!p.m) return y;
