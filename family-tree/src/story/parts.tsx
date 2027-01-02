@@ -73,7 +73,7 @@ export function Truth({ part }: { part: SagaPart }) {
       )}
       {!!part.imagined?.length && (
         <section>
-          <h3>Imagined</h3>
+          <h3>Inferred or unknown</h3>
           <ul>{part.imagined.map((t) => <li key={t}><p>{t}</p></li>)}</ul>
         </section>
       )}
